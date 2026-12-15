@@ -594,7 +594,7 @@ test('an idle board carrying a group draws nothing at all', { tag: ['@timing', '
 // ---------------------------------------------------------------------------
 // The 3a scroll regression
 
-test('a vertical touch scrolls the tray and deploys nothing', { tag: '@phone' }, async ({ page }) => {
+test('a touch along the tray scrolls it and deploys nothing', { tag: '@phone' }, async ({ page }) => {
   // The chip carries `touch-action: pan-y`, never `none`. `none` does not lose a
   // race with native scrolling, it disables it — so no `pointercancel` fires,
   // the tray could not be scrolled by touch at all, and a downward flick pulled
@@ -611,5 +611,21 @@ test('a vertical touch scrolls the tray and deploys nothing', { tag: '@phone' },
   // The mat is the honest reading of "deployed nothing": a deployed piece has
   // left the tray but is not placed, so the progress counter would not move.
   expect((await boardInk(page)).all, 'the scroll deployed a piece onto the mat').toBeNull();
+  expect(await board.remaining()).toBe(before);
+});
+
+test('on a phone, pulling a chip straight up takes the piece out', { tag: ['@phone', '@smoke'] }, async ({ page }) => {
+  // The phone tray is a sideways strip so that the natural reach — up, out of a
+  // tray under the thumb — is the pull. When it scrolled vertically, this exact
+  // gesture scrolled the tray and the player had to hook sideways first.
+  test.skip(test.info().project.name !== 'phone', 'the sideways strip is the phone sheet');
+  const board = await BoardPage.open(page);
+  const before = await board.remaining();
+  const id = (await board.mountedIds())[0]!;
+  expect((await boardInk(page)).all).toBeNull();
+
+  await board.pullUpByTouch(id);
+
+  expect((await boardInk(page)).all, 'the upward pull left nothing on the mat').not.toBeNull();
   expect(await board.remaining()).toBe(before);
 });

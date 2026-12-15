@@ -16,6 +16,10 @@ area emits light onto the mat around it — progress *is* illumination, literall
 
 Web-first, and built for iPad and iPhone touch from day one — not adapted to touch afterward.
 
+**No ads, ever. Saves every move. Edge and colour sorting are free for everyone.** Those three
+lines answer the three loudest complaints in rival jigsaw apps' reviews (ads mid-puzzle, lost
+progress, coin-gated edge pieces); see `docs/superpowers/specs/2026-12-14-store-copy.md` for the store and beta wording.
+
 ## Running it
 
 ```bash

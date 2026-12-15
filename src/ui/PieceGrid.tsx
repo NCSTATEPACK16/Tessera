@@ -10,6 +10,13 @@
  * lines and a fixed-size grid is the easy case: every cell is the same height,
  * so the visible range is division, not measurement.
  *
+ * Two axes. The iPad dock scrolls vertically, rows filled left to right. The
+ * phone sheet is a **sideways strip** (`axis="x"`), columns filled top to
+ * bottom: a horizontal swipe browses and a pull *up* takes the piece, which is
+ * the direction a thumb reaches for a tray at the bottom of the screen. A
+ * vertical grid there made every upward pull a scroll (see `tray-drag.ts`).
+ * Both fills read the ids in canonical order, so neither ever reorders.
+ *
  * **Scroll position is preserved across lens changes on purpose.** §06: turn a
  * filter off and every remaining piece is exactly where you left it.
  */
@@ -20,6 +27,9 @@ import { PieceChip } from './PieceChip';
 
 /** Rows kept alive above and below the viewport, so a fast flick stays filled. */
 const OVERSCAN = 2;
+
+/** How long the strip's height must hold still before its rows are re-laid. */
+const HEIGHT_SETTLE_MS = 160;
 
 export interface PieceGridProps {
   ids: readonly PieceId[];
@@ -42,6 +52,8 @@ export interface PieceGridProps {
   initialScrollTop?: number | undefined;
   /** Modernize §5: the piece that just went home — its chip arrives as the flight lands. */
   arriving?: PieceId | null;
+  /** `'y'` scrolls vertically (the dock); `'x'` is the phone's sideways strip. */
+  axis?: 'x' | 'y';
 }
 
 export function PieceGrid({
@@ -59,6 +71,7 @@ export function PieceGrid({
   onScroll,
   initialScrollTop,
   arriving = null,
+  axis = 'y',
 }: PieceGridProps): React.ReactElement {
   // One `onActivate` for both meanings a tap can have, decided here rather than
   // by a second callback on `PieceChip` — locate-on-mat and toggle-in-select-mode
@@ -66,7 +79,11 @@ export function PieceGrid({
   const activate = selecting ? (onChipClick ?? ((): void => {})) : onLocate;
 
   const scroller = useRef<HTMLDivElement>(null);
-  const [metrics, setMetrics] = useState({ top: 0, height: 0, width: 0 });
+  const [metrics, setMetrics] = useState({ offset: 0, height: 0, width: 0 });
+  const horizontal = axis === 'x';
+  // Read inside the once-attached listener, so it must not be a stale closure.
+  const horizontalRef = useRef(horizontal);
+  horizontalRef.current = horizontal;
 
   // Held in a ref rather than in the effect's dependency array: the listener
   // is attached once for the life of the grid, and re-attaching it on every
@@ -78,52 +95,97 @@ export function PieceGrid({
     const element = scroller.current;
     if (!element) return;
 
+    // The strip's row count follows its height, and the sheet changes that
+    // height every frame while it is dragged. Re-laying every chip into a new
+    // number of rows per frame is the grid re-rendering under the finger, so in
+    // the strip a height change is taken only once it has held still — the
+    // sheet has come to rest on a detent. Scroll and width apply at once.
+    let settle = 0;
+    let committedHeight = -1;
     const read = (): void => {
-      setMetrics({
-        top: element.scrollTop,
-        height: element.clientHeight,
-        width: element.clientWidth,
-      });
-      onScrollRef.current?.(element.scrollTop);
+      const offset = horizontalRef.current ? element.scrollLeft : element.scrollTop;
+      const height = element.clientHeight;
+      const width = element.clientWidth;
+      onScrollRef.current?.(offset);
+      if (horizontalRef.current && committedHeight >= 0 && height !== committedHeight) {
+        window.clearTimeout(settle);
+        settle = window.setTimeout(() => {
+          committedHeight = element.clientHeight;
+          setMetrics({ offset: element.scrollLeft, height: committedHeight, width: element.clientWidth });
+        }, HEIGHT_SETTLE_MS);
+        setMetrics((m) => (m.offset === offset && m.width === width ? m : { ...m, offset, width }));
+        return;
+      }
+      committedHeight = height;
+      setMetrics({ offset, height, width });
     };
 
     // Before the first read, so a restored grid opens already scrolled rather
-    // than flashing at the top and jumping.
-    if (initialScrollTop !== undefined) element.scrollTop = initialScrollTop;
+    // than flashing at the top and jumping. The saved number is the offset along
+    // whichever axis the grid scrolls on.
+    if (initialScrollTop !== undefined) {
+      if (horizontalRef.current) element.scrollLeft = initialScrollTop;
+      else element.scrollTop = initialScrollTop;
+    }
     read();
     element.addEventListener('scroll', read, { passive: true });
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => {
+      window.clearTimeout(settle);
       element.removeEventListener('scroll', read);
       observer.disconnect();
     };
   }, []);
 
   const stride = cell + gap;
-  const columns = Math.max(1, Math.floor((metrics.width + gap) / stride));
-  const rows = Math.ceil(ids.length / columns);
+  // `lines` run across the scroll axis (rows in the dock, columns in the strip);
+  // `perLine` is how many cells fit along each one.
+  const across = horizontal ? metrics.height : metrics.width;
+  const along = horizontal ? metrics.width : metrics.height;
+  const perLine = Math.max(1, Math.floor((across + gap) / stride));
+  const lines = Math.ceil(ids.length / perLine);
 
-  const first = Math.max(0, Math.floor(metrics.top / stride) - OVERSCAN);
-  const last = Math.min(rows, Math.ceil((metrics.top + metrics.height) / stride) + OVERSCAN);
+  const first = Math.max(0, Math.floor(metrics.offset / stride) - OVERSCAN);
+  const last = Math.min(lines, Math.ceil((metrics.offset + along) / stride) + OVERSCAN);
 
   const visible: { id: PieceId; x: number; y: number }[] = [];
-  for (let row = first; row < last; row++) {
-    for (let column = 0; column < columns; column++) {
-      const id = ids[row * columns + column];
+  for (let line = first; line < last; line++) {
+    for (let slot = 0; slot < perLine; slot++) {
+      const id = ids[line * perLine + slot];
       if (id === undefined) break;
-      visible.push({ id, x: column * stride, y: row * stride });
+      visible.push(
+        horizontal
+          ? { id, x: line * stride, y: slot * stride }
+          : { id, x: slot * stride, y: line * stride },
+      );
     }
   }
+  const extent = Math.max(0, lines * stride - gap);
+  const breadth = Math.max(0, perLine * stride - gap);
 
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[12px]">
+    <div
+      ref={scroller}
+      data-axis={axis}
+      className={
+        horizontal
+          ? 'min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-contain px-[12px]'
+          : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-[12px]'
+      }
+    >
       {ids.length === 0 ? (
         <p className="px-[4px] py-[24px] text-2 text-[var(--ink-muted)]">
           Nothing under this lens. Every other one is a tap away.
         </p>
       ) : (
-        <div style={{ position: 'relative', height: Math.max(0, rows * stride - gap) }}>
+        <div
+          style={
+            horizontal
+              ? { position: 'relative', width: extent, height: breadth }
+              : { position: 'relative', height: extent }
+          }
+        >
           {visible.map(({ id, x, y }) => (
             <div key={id} style={{ position: 'absolute', transform: `translate(${x}px, ${y}px)` }}>
               <PieceChip
@@ -137,6 +199,7 @@ export function PieceGrid({
                 badge={badgeOf ? badgeOf(id) : 0}
                 selecting={selecting ?? false}
                 arriving={id === arriving}
+                scrollAxis={axis}
               />
             </div>
           ))}

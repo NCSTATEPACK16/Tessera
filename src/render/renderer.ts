@@ -33,6 +33,7 @@ import {
   completionIntensity,
   edgeFrameProgress,
   hintGlowIntensity,
+  lightGain,
   mergeSeamIntensity,
   progressBloomIntensity,
 } from './light';
@@ -342,6 +343,19 @@ export class Renderer {
     this.edgeHighlightEnabled = enabled;
   }
 
+  /**
+   * Comfort mode or reduced motion: every light job drawn at `lightGain(true)`.
+   * Dimmed, never off — the light is the progress signal (§07).
+   */
+  setGentleLight(gentle: boolean): void {
+    const next = lightGain(gentle);
+    if (next === this.lightScale) return;
+    this.lightScale = next;
+    this.scheduler.invalidateAll();
+  }
+
+  private lightScale = 1;
+
   /** §07: the newly joined seam, light-bleeding outward. Call from `PlayEvent.snap`. */
   fireMergeSeam(worldRect: Rect, nowMs: number = performance.now()): void {
     this.mergeSeamRect = worldRect;
@@ -504,6 +518,7 @@ export class Renderer {
     /** CSS-px rect on `ctx` to draw into. Defaults to the full viewport. */
     dest?: Rect,
   ): void {
+    intensity *= this.lightScale;
     if (intensity <= 0) return;
     const target = dest ?? { x: 0, y: 0, w: this.viewport.w, h: this.viewport.h };
     if (target.w <= 0 || target.h <= 0) return;

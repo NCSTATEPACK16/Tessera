@@ -17,6 +17,7 @@
 
 import type { PuzzleMode } from '@/play/setup';
 import type { E2eClientRect, PlayRuntime, RuntimeSummary } from '@/play/runtime';
+import type { PressOutcome } from '@/input/tray-drag';
 
 export interface E2eStart {
   targetCount: number;
@@ -59,6 +60,21 @@ export interface E2eHook {
   looseBounds(): E2eClientRect | null;
   /** How many times a counted component has rendered (`countRender`). */
   renders(name: string): number;
+  /**
+   * Every tray press since load, and what it became (`recordPress`). For tuning
+   * the 6px / 450ms thresholds by hand on a real device: run `npm run dev`,
+   * open the app on the phone, attach Safari's Web Inspector, play, then read
+   * `__tessera.presses()` — or `__tessera.pressSummary()` for the tallies.
+   */
+  presses(): PressOutcome[];
+  pressSummary(): Record<PressOutcome['kind'], number>;
+}
+
+/** Dev-only ring of tray press outcomes. Call sites guard on `import.meta.env.DEV`. */
+const pressLog: PressOutcome[] = [];
+export function recordPress(outcome: PressOutcome): void {
+  pressLog.push(outcome);
+  if (pressLog.length > 500) pressLog.shift();
 }
 
 /**
@@ -101,5 +117,11 @@ export function installE2eHook(
     slotPoint: (id) => getRuntime()?.e2eSlotPoint(id) ?? null,
     looseBounds: () => getRuntime()?.e2eLooseBounds() ?? null,
     renders: (name) => renderCounts.get(name) ?? 0,
+    presses: () => [...pressLog],
+    pressSummary: () => {
+      const tally = { pull: 0, select: 0, tap: 0, scroll: 0, cancel: 0 };
+      for (const p of pressLog) tally[p.kind]++;
+      return tally;
+    },
   };
 }

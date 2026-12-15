@@ -74,9 +74,18 @@ Break any of these and something downstream breaks in a way that looks like a di
   removed rather than left a third time. A group chip's only tap is rename.
 - **Pinning is an attribute, not a location.** A piece is still in exactly one of `tray`, `mat`, or
   placed. A pinned chip leaves every lens and appears once, on the shelf.
-- **The chip cedes the vertical axis to the browser** — `touch-action: pan-y`, and drag-out commits
-  on horizontal movement, for touch pointers only. `touch-action: none` does not lose a race with
-  native scrolling, it *disables* it, which left the tray unscrollable by touch through all of 3a.
+- **The chip cedes its list's scroll axis to the browser, and the pull goes across it.** The iPad
+  dock scrolls vertically (`touch-action: pan-y`, drag-out commits on horizontal movement); the
+  phone sheet is a sideways strip (`pan-x`, drag-out commits on *upward* movement — the natural
+  reach out of a tray under the thumb). Touch pointers only. `touch-action: none` does not lose a
+  race with native scrolling, it *disables* it, which left the tray unscrollable by touch through
+  all of 3a. The strip's row count follows its height only once the sheet has settled
+  (`PieceGrid`'s `HEIGHT_SETTLE_MS`), or a sheet drag re-lays every chip per frame.
+- **The tray's feel is frozen once players have it.** Drag thresholds, tray layout and the
+  canonical order are the parts of a jigsaw app whose changes draw the angriest reviews in the
+  category (the 2026-12 adversarial review: a rival's tray redesign scrambled players' colour
+  sorting). After public launch, a change to any of them ships behind an opt-in setting first.
+  Tune them with `__tessera.presses()` (dev only) on real devices, not by feel at a desk.
 - **No `localStorage` for session state** — IndexedDB only. **One explicit, narrow carve-out:**
   `hasSeenFirstRunSync` (`src/persist/first-run.ts`) mirrors the guided-twelve seen-flag into
   `localStorage` as a synchronous pre-hydration cache, so the app's first render already knows
@@ -109,9 +118,14 @@ Break any of these and something downstream breaks in a way that looks like a di
   prints a stock image instead of what the player made. `elapsedMs` and `cleanRun` are frozen into
   `RuntimeSummary` on the `complete` event only — never per frame, or the timer would turn the
   summary into a per-tick React re-render channel and break the board-never-renders invariant.
-- **Comfort mode is one flag, read in three places.** `PuzzleAssists.comfort` drives the 60pt
-  control-target retarget (`data-comfort` → `--touch-min`), the exaggerated held-piece lift, the
-  snap-tolerance floor at Generous, and tremor damping — never a second flag for any one of them.
+- **Comfort mode is one flag.** `PuzzleAssists.comfort` drives the 60pt control-target retarget
+  (`data-comfort` → `--touch-min`), the exaggerated held-piece lift, the snap-tolerance floor at
+  Generous, tremor damping, and the gentle light (every light job at `GENTLE_LIGHT_GAIN`, which
+  `prefers-reduced-motion` also triggers) — never a second flag for any one of them.
+- **An ordinary snap glints; only the finish blazes.** The merge seam peaks at 0.4 with a slow
+  rise (`light.ts`). Rival apps' reviews name the per-placement flash as hard on older eyes, and
+  ~250 snaps a puzzle is a lot of flashes. The 0.90 progress peak and the completion payoff are
+  where the big light lives.
 - **The accent's WCAG contrast is measured, not assumed.** `clampToAccentRange`'s L/C band does
   not guarantee 4.5:1 against `--mat-raised` at every hue — `ensureContrast` is the pass that
   actually checks and corrects. A photo whose dominant colour is a saturated blue at the clamp's
