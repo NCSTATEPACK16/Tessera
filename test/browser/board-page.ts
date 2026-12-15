@@ -469,11 +469,16 @@ export class BoardPage {
    * `Emulation.setTouchEmulationEnabled` is sent explicitly so this works at the
    * dock viewport too, where the device descriptor has `hasTouch: false`.
    *
-   * Returns the tray body's `scrollTop` afterwards.
+   * Swipes along the grid's own scroll axis: up the screen in the iPad dock,
+   * leftward in the phone's sideways strip (`PieceGrid`'s `data-axis`).
+   *
+   * Returns the tray body's scroll offset along that axis afterwards.
    */
   async scrollTrayByTouch(pieceId: number, distance = 150): Promise<number> {
     const box = await this.chip(pieceId).boundingBox();
     expect(box, `piece ${pieceId} is not a mounted chip`).not.toBeNull();
+    const horizontal =
+      (await this.page.locator('[aria-label="Pieces"] [data-axis]').first().getAttribute('data-axis')) === 'x';
 
     const x = box!.x + box!.width / 2;
     const startY = box!.y + box!.height / 2;
@@ -492,8 +497,12 @@ export class BoardPage {
     for (let step = 1; step <= STEPS; step++) {
       await cdp.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
-        // Negative is a finger travelling *up* the screen, which scrolls down.
-        touchPoints: [{ x, y: startY - (distance * step) / STEPS }],
+        // Negative is a finger travelling up (or left), which scrolls forward.
+        touchPoints: [
+          horizontal
+            ? { x: x - (distance * step) / STEPS, y: startY }
+            : { x, y: startY - (distance * step) / STEPS },
+        ],
       });
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -502,9 +511,36 @@ export class BoardPage {
     await cdp.detach();
 
     return this.page.evaluate(() => {
-      const el = document.querySelector('[aria-label="Pieces"] .overflow-y-auto');
-      return el ? el.scrollTop : -1;
+      const el = document.querySelector('[aria-label="Pieces"] [data-axis]');
+      if (!el) return -1;
+      return el.getAttribute('data-axis') === 'x' ? el.scrollLeft : el.scrollTop;
     });
+  }
+
+  /**
+   * Pull a chip straight up the screen by touch — the phone strip's drag-out.
+   * Real CDP touch, so it is the browser's own `touch-action` arbitration that
+   * decides whether this is a scroll or a pull, not the test.
+   */
+  async pullUpByTouch(pieceId: number, distance = 220): Promise<void> {
+    const box = await this.chip(pieceId).boundingBox();
+    expect(box, `piece ${pieceId} is not a mounted chip`).not.toBeNull();
+    const x = box!.x + box!.width / 2;
+    const startY = box!.y + box!.height / 2;
+
+    const cdp = await this.page.context().newCDPSession(this.page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: startY }] });
+    const STEPS = 12;
+    for (let step = 1; step <= STEPS; step++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: startY - (distance * step) / STEPS }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await this.page.waitForTimeout(400);
+    await cdp.detach();
   }
 
   /**

@@ -12,6 +12,7 @@
 import { useEffect, useRef } from 'react';
 import type { PieceId } from '@/cut/types';
 import { TrayDrag } from '@/input/tray-drag';
+import { recordPress } from '@/dev/e2e';
 
 export interface UseTrayDragOptions {
   onPullOut: (pieceId: PieceId, event: PointerEvent) => boolean;
@@ -20,6 +21,8 @@ export interface UseTrayDragOptions {
   onEnterSelect?: (pieceId: PieceId) => void;
   /** True while the tray is in select mode. Asked, never cached. */
   selecting?: () => boolean;
+  /** See `TrayDragOptions.scrollAxis`. */
+  scrollAxis?: () => 'x' | 'y';
 }
 
 export function useTrayDrag(options: UseTrayDragOptions): {
@@ -39,6 +42,9 @@ export function useTrayDrag(options: UseTrayDragOptions): {
       onEnterSelect: (pieceId) => latest.current.onEnterSelect?.(pieceId),
       onTap: (pieceId) => latest.current.onTap?.(pieceId),
       selecting: () => latest.current.selecting?.() ?? false,
+      scrollAxis: () => latest.current.scrollAxis?.() ?? 'y',
+      // Dev only: what each press became, for tuning thresholds on a device.
+      ...(import.meta.env.DEV ? { onOutcome: recordPress } : {}),
     });
   }
 

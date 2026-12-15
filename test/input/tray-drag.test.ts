@@ -23,7 +23,7 @@ const at = (
 const touch = (x: number, y: number, t: number, id = 1): PointerEvent =>
   at(x, y, t, id, 'touch');
 
-function harness(taken = true, selecting = false) {
+function harness(taken = true, selecting = false, scrollAxis: 'x' | 'y' = 'y') {
   const pulled: number[] = [];
   const tapped: number[] = [];
   const selected: number[] = [];
@@ -35,6 +35,7 @@ function harness(taken = true, selecting = false) {
     onEnterSelect: (pieceId) => selected.push(pieceId),
     onTap: (pieceId) => tapped.push(pieceId),
     selecting: () => selecting,
+    scrollAxis: () => scrollAxis,
   });
   return { drag, pulled, tapped, selected };
 }
@@ -78,6 +79,30 @@ describe('TrayDrag', () => {
     drag.move(touch(-40, 2, 16));
 
     expect(pulled).toEqual([4]);
+  });
+
+  describe('the phone strip scrolls sideways, so the pull is upward', () => {
+    it('an upward touch pulls the piece out', () => {
+      const { drag, pulled } = harness(true, false, 'x');
+      drag.down(4, touch(0, 0, 0));
+      drag.move(touch(3, -40, 16));
+      expect(pulled).toEqual([4]);
+    });
+
+    it('a sideways touch is the strip scrolling, not a drag', () => {
+      const { drag, pulled } = harness(true, false, 'x');
+      drag.down(4, touch(0, 0, 0));
+      drag.move(touch(40, 2, 16));
+      expect(pulled).toEqual([]);
+      expect(drag.pressing).toBe(false);
+    });
+
+    it('a mouse still drags in any direction', () => {
+      const { drag, pulled } = harness(true, false, 'x');
+      drag.down(4, at(0, 0, 0));
+      drag.move(at(40, 0, 16));
+      expect(pulled).toEqual([4]);
+    });
   });
 
   it('the axis check is touch only — mouse and pen keep 3a behaviour', () => {
@@ -164,5 +189,29 @@ describe('TrayDrag', () => {
     expect(pulled).toEqual([]);
     expect(tapped).toEqual([]);
     expect(drag.pressing).toBe(false);
+  });
+});
+
+describe('press outcomes (dev tuning log)', () => {
+  it('reports what each press became, with time and travel', () => {
+    const log: { kind: string; ms: number; px: number }[] = [];
+    const drag = new TrayDrag({
+      onPullOut: () => true,
+      onOutcome: (o) => log.push({ kind: o.kind, ms: o.ms, px: o.px }),
+    });
+    drag.down(1, touch(0, 0, 0));
+    drag.move(touch(20, 0, 40)); // across the dock's vertical scroll → pull
+    drag.down(2, touch(0, 0, 100));
+    drag.move(touch(0, 30, 130)); // along it → scroll
+    drag.down(3, at(0, 0, 200));
+    drag.up(at(1, 0, 260)); // → tap
+    drag.down(4, at(0, 0, 300));
+    drag.tick(300 + SELECT_HOLD_MS); // → select
+    expect(log).toEqual([
+      { kind: 'pull', ms: 40, px: 20 },
+      { kind: 'scroll', ms: 30, px: 30 },
+      { kind: 'tap', ms: 60, px: 1 },
+      { kind: 'select', ms: SELECT_HOLD_MS, px: 0 },
+    ]);
   });
 });

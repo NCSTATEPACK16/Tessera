@@ -45,6 +45,28 @@ export interface TrayDragOptions {
   onTap?: (pieceId: PieceId, event: PointerEvent) => void;
   /** True while the tray is in select mode. Asked, never cached. */
   selecting?: () => boolean;
+  /**
+   * The axis the chip list scrolls on, which the chip cedes to the browser.
+   * `'y'` (default) is the iPad dock's grid; `'x'` is the phone sheet's strip,
+   * where a sideways swipe browses and an upward pull takes the piece out.
+   * Asked, never cached — a rotation swaps dock for sheet mid-puzzle.
+   */
+  scrollAxis?: () => 'x' | 'y';
+  /**
+   * What the press turned into, with how long and how far it went first. For
+   * tuning `MOVE_THRESHOLD_PX` and `SELECT_HOLD_MS` against real hands on real
+   * devices — wired to a dev-only log (`src/dev/e2e.ts`), never in a build.
+   */
+  onOutcome?: (outcome: PressOutcome) => void;
+}
+
+export interface PressOutcome {
+  kind: 'pull' | 'select' | 'tap' | 'scroll' | 'cancel';
+  /** Milliseconds from press to decision. */
+  ms: number;
+  /** Screen px travelled from the press point at the decision. */
+  px: number;
+  pointerType: string;
 }
 
 interface Probe {
@@ -63,6 +85,7 @@ interface Probe {
 export class TrayDrag {
   private probe: Probe | null = null;
   private pointerId: number | null = null;
+  private pointerType = '';
 
   constructor(private readonly options: TrayDragOptions) {}
 
@@ -79,6 +102,7 @@ export class TrayDrag {
     if (this.probe) return;
     this.probe = { pieceId, x: event.clientX, y: event.clientY, t: event.timeStamp };
     this.pointerId = event.pointerId;
+    this.pointerType = event.pointerType;
   }
 
   move(event: PointerEvent): void {
@@ -95,8 +119,11 @@ export class TrayDrag {
       return;
     }
 
-    // The chip cedes the vertical axis to the browser (`touch-action: pan-y`), so
-    // a vertical touch is the grid scrolling and must not become a drag.
+    // The chip cedes its list's scroll axis to the browser (`touch-action: pan-y`
+    // in the dock, `pan-x` in the phone strip), so movement along that axis is
+    // the list scrolling and must not become a drag. Movement across it is the
+    // pull: sideways out of the dock, *upward* out of the phone strip — the
+    // direction a player reaches for a piece in a tray under their thumb.
     //
     // Cleared rather than left watching: a scroll that later curves sideways is
     // still a scroll, and promoting mid-flick would pull a piece out from under a
@@ -105,7 +132,11 @@ export class TrayDrag {
     // Touch only, deliberately. A mouse never scrolls from a drag, so applying the
     // check there would leave the desktop build with a dead gesture — and would
     // quietly rewrite what the Playwright suite measures.
-    if (event.pointerType === 'touch' && Math.abs(dy) >= Math.abs(dx)) {
+    const vertical = (this.options.scrollAxis?.() ?? 'y') === 'y';
+    const along = Math.abs(vertical ? dy : dx);
+    const across = Math.abs(vertical ? dx : dy);
+    if (event.pointerType === 'touch' && along >= across) {
+      this.report('scroll', probe, event);
       this.clear();
       return;
     }
@@ -135,6 +166,7 @@ export class TrayDrag {
       return;
     }
 
+    this.report('select', probe, undefined, nowMs);
     this.clear();
     this.options.onEnterSelect?.(probe.pieceId);
   }
@@ -142,12 +174,14 @@ export class TrayDrag {
   up(event: PointerEvent): void {
     const probe = this.probe;
     if (!probe || event.pointerId !== this.pointerId) return;
+    this.report('tap', probe, event);
     this.clear();
     this.options.onTap?.(probe.pieceId, event);
   }
 
   cancel(event?: PointerEvent): void {
     if (event && event.pointerId !== this.pointerId) return;
+    if (this.probe) this.report('cancel', this.probe, event);
     this.clear();
   }
 
@@ -156,8 +190,16 @@ export class TrayDrag {
   private promote(probe: Probe, event: PointerEvent): void {
     // Cleared *before* the callback: `onPullOut` re-renders the chip list, and a
     // probe still pointing at an unmounted chip is a drag with nothing under it.
+    this.report('pull', probe, event);
     this.clear();
     this.options.onPullOut(probe.pieceId, event);
+  }
+
+  private report(kind: PressOutcome['kind'], probe: Probe, event?: PointerEvent, nowMs?: number): void {
+    if (!this.options.onOutcome) return;
+    const t = event?.timeStamp ?? nowMs ?? probe.t;
+    const px = event ? Math.hypot(event.clientX - probe.x, event.clientY - probe.y) : 0;
+    this.options.onOutcome({ kind, ms: Math.round(t - probe.t), px: Math.round(px), pointerType: event?.pointerType ?? this.pointerType });
   }
 
   private clear(): void {

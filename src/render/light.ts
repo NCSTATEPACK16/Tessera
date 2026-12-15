@@ -72,12 +72,31 @@ export function hintGlowIntensity(elapsedMs: number): number {
 
 // ---------------------------------------------------------------------------
 // Merge seam — thin, short-lived mask along the newly joined edge, 260ms,
-// peak 0.7, feathered to nothing.
+// peak 0.4, feathered to nothing.
+//
+// Was 0.7 with a 15% attack: a sharp white blink on every one of ~250 snaps.
+// The adversarial review (2026-12) found "the placement flash" among the most
+// cited annoyances in rival apps' reviews, from an audience that skews older
+// and names bright flashes as hard on the eyes. The seam should read as the
+// join *catching the light*, not as a camera flash: a lower peak and a slower
+// rise. The 0.90 progress peak and the completion payoff are untouched — the
+// big light is saved for the finish.
 
 export const MERGE_SEAM_DURATION_MS = 260;
-export const MERGE_SEAM_PEAK = 0.7;
+export const MERGE_SEAM_PEAK = 0.4;
 /** Fraction of the duration spent rising to peak; the rest is the feather-out. */
-const MERGE_SEAM_ATTACK_FRACTION = 0.15;
+const MERGE_SEAM_ATTACK_FRACTION = 0.35;
+
+// ---------------------------------------------------------------------------
+// Gentle light — one gain over every light job, for Comfort mode and for
+// prefers-reduced-motion. Light is the progress signal, so it dims rather
+// than disappears: nothing that carries meaning is ever switched off.
+
+export const GENTLE_LIGHT_GAIN = 0.6;
+
+export function lightGain(gentle: boolean): number {
+  return gentle ? GENTLE_LIGHT_GAIN : 1;
+}
 
 export function mergeSeamIntensity(elapsedMs: number): number {
   if (elapsedMs < 0 || elapsedMs >= MERGE_SEAM_DURATION_MS) return 0;

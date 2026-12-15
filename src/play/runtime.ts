@@ -298,6 +298,7 @@ export class PlayRuntime {
     // to draw. Re-decoding the stored photo here is the follow-up.
     this.renderer.setGhostUnderlay(this.ghostSource, assists.ghostOpacity, this.ghostSlots(assists));
     this.renderer.setEdgeHighlight(assists.edgeHighlight);
+    this.renderer.setGentleLight(assists.comfort || prefersReducedMotion());
     this.controls?.setMinRelativeZoom(assists.largePieceMode ? REGION_LENS_ZOOM : MIN_ZOOM);
     this.controls?.setTremorDamping(assists.comfort);
     this.session?.setComfort(assists.comfort);
@@ -1044,6 +1045,7 @@ export class PlayRuntime {
     this.renderer.setAccent(accent.accent);
     this.renderer.setGhostUnderlay(this.ghostSource, assists.ghostOpacity, this.ghostSlots(assists));
     this.renderer.setEdgeHighlight(assists.edgeHighlight);
+    this.renderer.setGentleLight(assists.comfort || prefersReducedMotion());
     this.patch({
       status: 'playing',
       placed: session.summary.placed,

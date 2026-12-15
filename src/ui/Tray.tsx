@@ -175,6 +175,8 @@ export function Tray(props: TrayProps): React.ReactElement {
     onPullOut: props.onPullOut,
     onEnterSelect: enterSelect,
     selecting: () => chrome.selecting,
+    // The phone sheet is a sideways strip: swipe to browse, pull up to take.
+    scrollAxis: () => (props.docked ? 'y' : 'x'),
   });
 
   // A new press is a new gesture, so whatever the last one armed is spent.
@@ -279,6 +281,7 @@ export function Tray(props: TrayProps): React.ReactElement {
         onScroll={props.onScroll}
         initialScrollTop={props.initialScrollTop}
         arriving={props.arriving}
+        axis={props.docked ? 'y' : 'x'}
       />
     </div>
   );

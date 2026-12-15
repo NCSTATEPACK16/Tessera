@@ -19,7 +19,9 @@ import {
   MERGE_SEAM_DURATION_MS,
   MERGE_SEAM_PEAK,
   PROGRESS_BLOOM_PEAK,
+  GENTLE_LIGHT_GAIN,
   completionIntensity,
+  lightGain,
   edgeFrameProgress,
   hintGlowIntensity,
   mergeSeamIntensity,
@@ -92,7 +94,7 @@ describe('mergeSeamIntensity', () => {
     expect(mergeSeamIntensity(MERGE_SEAM_DURATION_MS + 50)).toBe(0);
   });
 
-  it('reaches its peak of 0.7 within the duration, then feathers to nothing', () => {
+  it('reaches its peak of 0.4 within the duration, then feathers to nothing', () => {
     const samples: number[] = [];
     for (let t = 0; t < MERGE_SEAM_DURATION_MS; t += 5) samples.push(mergeSeamIntensity(t));
     const peak = Math.max(...samples);
@@ -133,5 +135,26 @@ describe('completionIntensity', () => {
     const end = COMPLETION_RAMP_MS + COMPLETION_HOLD_MS;
     expect(completionIntensity(end + 1)).toBeCloseTo(COMPLETION_SETTLE_INTENSITY, 5);
     expect(completionIntensity(end + 10_000)).toBeCloseTo(COMPLETION_SETTLE_INTENSITY, 5);
+  });
+});
+
+describe('the snap is a glint, not a flash', () => {
+  it('peaks well under the progress bloom, so ordinary snaps never out-shine the finish', () => {
+    expect(MERGE_SEAM_PEAK).toBeLessThanOrEqual(0.4);
+    expect(MERGE_SEAM_PEAK).toBeLessThan(PROGRESS_BLOOM_PEAK / 2);
+  });
+
+  it('rises over a third of its life rather than blinking on', () => {
+    // At 10% of the duration the old 15%-attack curve was already ~90% of peak.
+    expect(mergeSeamIntensity(MERGE_SEAM_DURATION_MS * 0.1)).toBeLessThan(MERGE_SEAM_PEAK * 0.3);
+  });
+});
+
+describe('lightGain', () => {
+  it('dims every light job for Comfort and reduced motion, never to zero', () => {
+    expect(lightGain(false)).toBe(1);
+    expect(lightGain(true)).toBe(GENTLE_LIGHT_GAIN);
+    expect(GENTLE_LIGHT_GAIN).toBeGreaterThan(0);
+    expect(GENTLE_LIGHT_GAIN).toBeLessThan(1);
   });
 });

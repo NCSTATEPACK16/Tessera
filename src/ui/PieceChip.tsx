@@ -36,6 +36,8 @@ export interface PieceChipProps {
    * at once — once, on mount, never idle.
    */
   arriving?: boolean;
+  /** The axis the chip's list scrolls on — the one `touch-action` cedes. */
+  scrollAxis?: 'x' | 'y';
 }
 
 export function PieceChip({
@@ -50,6 +52,7 @@ export function PieceChip({
   pinned,
   selecting,
   arriving = false,
+  scrollAxis = 'y',
 }: PieceChipProps): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -112,7 +115,7 @@ export function PieceChip({
           onActivate(pieceId);
         }
       }}
-      // `pan-y`, never `none`. `none` does not lose a race with native scrolling
+      // `pan-y` (or `pan-x` in the phone strip), never `none`. `none` does not lose a race with native scrolling
       // — it disables it, so no `pointercancel` ever fires and the handler in
       // `useTrayDrag` never runs. Chips are 56px on an 8px gap, which left the
       // scroll container reachable only through the gutters: on a phone the tray
@@ -127,7 +130,7 @@ export function PieceChip({
       style={{
         width: size,
         height: size,
-        touchAction: 'pan-y',
+        touchAction: scrollAxis === 'x' ? 'pan-x' : 'pan-y',
         WebkitUserSelect: 'none',
         userSelect: 'none',
         WebkitTouchCallout: 'none',
