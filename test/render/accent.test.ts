@@ -20,7 +20,9 @@ import {
   ensureHueSeparation,
   extractAccent,
   fallbackAccentTokens,
+  INK_ON_ACCENT_RGB,
   MAT_RAISED_RGB,
+  MAT_VOID_RGB,
   WCAG_MIN_CONTRAST,
 } from '@/render/accent';
 import { hueOf, okLabToSrgb, srgbToOkLab } from '@/tray/colour';
@@ -35,20 +37,20 @@ const flat = (id: number, rgb: [number, number, number]): ColourInput => ({
 const hueDeg = (lab: OkLab): number => (hueOf(lab) * 180) / Math.PI;
 
 describe('clampToAccentRange', () => {
-  it('forces lightness into 0.62–0.78', () => {
-    expect(clampToAccentRange(srgbToOkLab([0, 0, 0])).L).toBeCloseTo(0.62, 5);
-    expect(clampToAccentRange(srgbToOkLab([255, 255, 255])).L).toBeCloseTo(0.78, 5);
+  it('forces lightness into 0.34–0.54', () => {
+    expect(clampToAccentRange(srgbToOkLab([0, 0, 0])).L).toBeCloseTo(0.34, 5);
+    expect(clampToAccentRange(srgbToOkLab([255, 255, 255])).L).toBeCloseTo(0.54, 5);
   });
 
-  it('forces chroma into 0.09–0.16', () => {
+  it('forces chroma into 0.09–0.17', () => {
     const grey = clampToAccentRange(srgbToOkLab([128, 128, 128]));
     const chroma = Math.hypot(grey.a, grey.b);
     expect(chroma).toBeGreaterThanOrEqual(0.09 - 1e-9);
-    expect(chroma).toBeLessThanOrEqual(0.16 + 1e-9);
+    expect(chroma).toBeLessThanOrEqual(0.17 + 1e-9);
 
     const saturated = clampToAccentRange(srgbToOkLab([255, 0, 0]));
     const saturatedChroma = Math.hypot(saturated.a, saturated.b);
-    expect(saturatedChroma).toBeLessThanOrEqual(0.16 + 1e-9);
+    expect(saturatedChroma).toBeLessThanOrEqual(0.17 + 1e-9);
   });
 
   it('preserves hue for a colour that already has one', () => {
@@ -122,8 +124,8 @@ describe('extractAccent', () => {
     // representing colour as a hex string, not a defect in the clamp itself.
     for (const hex of [tokens.accent, tokens.accentBloom, tokens.accentTray]) {
       const lab = srgbToOkLab(hexToRgb(hex));
-      expect(lab.L).toBeGreaterThanOrEqual(0.62 - 5e-3);
-      expect(lab.L).toBeLessThanOrEqual(0.78 + 5e-3);
+      expect(lab.L).toBeGreaterThanOrEqual(0.34 - 5e-3);
+      expect(lab.L).toBeLessThanOrEqual(0.54 + 5e-3);
       const chroma = Math.hypot(lab.a, lab.b);
       expect(chroma).toBeGreaterThanOrEqual(0.09 - 5e-3);
     }
@@ -138,7 +140,7 @@ describe('extractAccent', () => {
     expect(() => extractAccent([flat(0, [0, 0, 0])], 1)).not.toThrow();
   });
 
-  it('always meets the WCAG floor against --mat-raised, at a near-black and a near-white photo', () => {
+  it('always meets the WCAG floor against --mat-void, --mat-raised, and --ink-on-accent, at near-black and near-white photos', () => {
     // CLAUDE.md: a test that passes at both extremes of the constant it guards
     // is not testing that constant — so this asserts the actual measured
     // ratio, not just that extraction returns something.
@@ -146,7 +148,10 @@ describe('extractAccent', () => {
     const nearWhite = Array.from({ length: 12 }, (_, i) => flat(i, [250, 248, 245]));
     for (const pieces of [nearBlack, nearWhite]) {
       const tokens = extractAccent(pieces, 1);
-      expect(contrastRatio(hexToRgb(tokens.accent), MAT_RAISED_RGB)).toBeGreaterThanOrEqual(
+      const rgb = hexToRgb(tokens.accent);
+      expect(contrastRatio(rgb, MAT_VOID_RGB)).toBeGreaterThanOrEqual(WCAG_MIN_CONTRAST - 1e-6);
+      expect(contrastRatio(rgb, MAT_RAISED_RGB)).toBeGreaterThanOrEqual(WCAG_MIN_CONTRAST - 1e-6);
+      expect(contrastRatio(rgb, INK_ON_ACCENT_RGB)).toBeGreaterThanOrEqual(
         WCAG_MIN_CONTRAST - 1e-6,
       );
     }
@@ -175,37 +180,58 @@ describe('contrastRatio', () => {
 });
 
 describe('ensureContrast', () => {
-  // Hue 240deg, L 0.62, chroma 0.16 — the clamp's own permitted extreme.
-  // Hand-computed this session: contrastRatio comes out to ~4.478, just under
-  // WCAG_MIN_CONTRAST. This is the case clampToAccentRange alone cannot catch.
-  const nearMiss: OkLab = {
+  // Light-surface near-miss: blue at the clamp's own upper lightness bound
+  // (L=0.54, hue=240deg, C=0.14) — contrastRatio against #F6F2EB is ~4.40,
+  // just under WCAG_MIN_CONTRAST. This is the case clampToAccentRange alone
+  // cannot catch.
+  const lightNearMiss: OkLab = {
+    L: 0.54,
+    a: Math.cos((240 * Math.PI) / 180) * 0.14,
+    b: Math.sin((240 * Math.PI) / 180) * 0.14,
+  };
+
+  // Dark-surface near-miss: deep blue at L=0.62, C=0.16, hue=240deg against dark surface.
+  const darkSurface: [number, number, number] = [30, 35, 42];
+  const darkNearMiss: OkLab = {
     L: 0.62,
     a: Math.cos((240 * Math.PI) / 180) * 0.16,
     b: Math.sin((240 * Math.PI) / 180) * 0.16,
   };
 
-  it('confirms the near-miss actually fails 4.5:1 against --mat-raised', () => {
-    expect(contrastRatio(okLabToSrgb(nearMiss), MAT_RAISED_RGB)).toBeLessThan(WCAG_MIN_CONTRAST);
+  it('confirms the light-surface near-miss actually fails 4.5:1 against --mat-void', () => {
+    expect(contrastRatio(okLabToSrgb(lightNearMiss), MAT_VOID_RGB)).toBeLessThan(WCAG_MIN_CONTRAST);
   });
 
-  it('walks lightness up until the near-miss clears the WCAG floor', () => {
-    const fixed = ensureContrast(nearMiss, MAT_RAISED_RGB, WCAG_MIN_CONTRAST);
+  it('walks lightness down until the light-surface near-miss clears the WCAG floor', () => {
+    const fixed = ensureContrast(lightNearMiss, MAT_VOID_RGB, WCAG_MIN_CONTRAST);
+    expect(contrastRatio(okLabToSrgb(fixed), MAT_VOID_RGB)).toBeGreaterThanOrEqual(
+      WCAG_MIN_CONTRAST - 1e-6,
+    );
     expect(contrastRatio(okLabToSrgb(fixed), MAT_RAISED_RGB)).toBeGreaterThanOrEqual(
       WCAG_MIN_CONTRAST - 1e-6,
     );
-    expect(fixed.L).toBeGreaterThan(nearMiss.L);
+    expect(fixed.L).toBeLessThan(lightNearMiss.L);
+  });
+
+  it('walks lightness up on a dark surface until the near-miss clears the WCAG floor', () => {
+    expect(contrastRatio(okLabToSrgb(darkNearMiss), darkSurface)).toBeLessThan(WCAG_MIN_CONTRAST);
+    const fixed = ensureContrast(darkNearMiss, darkSurface, WCAG_MIN_CONTRAST);
+    expect(contrastRatio(okLabToSrgb(fixed), darkSurface)).toBeGreaterThanOrEqual(
+      WCAG_MIN_CONTRAST - 1e-6,
+    );
+    expect(fixed.L).toBeGreaterThan(darkNearMiss.L);
   });
 
   it('leaves an already-compliant colour untouched', () => {
-    const bright: OkLab = { L: 0.78, a: 0.02, b: 0.02 };
-    const before = contrastRatio(okLabToSrgb(bright), MAT_RAISED_RGB);
+    const deep: OkLab = { L: 0.34, a: 0.02, b: 0.02 };
+    const before = contrastRatio(okLabToSrgb(deep), MAT_VOID_RGB);
     expect(before).toBeGreaterThanOrEqual(WCAG_MIN_CONTRAST);
-    expect(ensureContrast(bright, MAT_RAISED_RGB, WCAG_MIN_CONTRAST)).toEqual(bright);
+    expect(ensureContrast(deep, MAT_VOID_RGB, WCAG_MIN_CONTRAST)).toEqual(deep);
   });
 
   it('never throws and returns its best effort even for an unreachable target', () => {
-    const impossible: OkLab = { L: 0.62, a: 0, b: 0 };
-    expect(() => ensureContrast(impossible, MAT_RAISED_RGB, 21)).not.toThrow();
+    const impossible: OkLab = { L: 0.54, a: 0, b: 0 };
+    expect(() => ensureContrast(impossible, MAT_VOID_RGB, 21)).not.toThrow();
   });
 });
 
@@ -243,18 +269,24 @@ describe('fallbackAccentTokens', () => {
 });
 
 describe('accentFromDominant — Today, before anything is cut (modernize §2)', () => {
-  const MAT_VOID: [number, number, number] = [11, 13, 16];
   const rgbOf = (hex: string): [number, number, number] => [
     parseInt(hex.slice(1, 3), 16),
     parseInt(hex.slice(3, 5), 16),
     parseInt(hex.slice(5, 7), 16),
   ];
 
-  it('clears AA against --mat-raised, and --mat-void ink on it clears AA, for every curated photo', () => {
+  it('clears AA against --mat-raised and --mat-void, and --ink-on-accent clears AA on it, for every curated photo', () => {
     for (const photo of CURATED_PHOTOS) {
       const accent = rgbOf(accentFromDominant(photo.dominant));
-      expect(contrastRatio(accent, MAT_RAISED_RGB), photo.id).toBeGreaterThanOrEqual(WCAG_MIN_CONTRAST);
-      expect(contrastRatio(accent, MAT_VOID), photo.id).toBeGreaterThanOrEqual(WCAG_MIN_CONTRAST);
+      expect(contrastRatio(accent, MAT_RAISED_RGB), photo.id).toBeGreaterThanOrEqual(
+        WCAG_MIN_CONTRAST,
+      );
+      expect(contrastRatio(accent, MAT_VOID_RGB), photo.id).toBeGreaterThanOrEqual(
+        WCAG_MIN_CONTRAST,
+      );
+      expect(contrastRatio(accent, INK_ON_ACCENT_RGB), photo.id).toBeGreaterThanOrEqual(
+        WCAG_MIN_CONTRAST,
+      );
     }
   });
 

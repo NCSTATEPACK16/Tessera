@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * The §13 token set, stated once.
+ * The Alabaster Lightbox & Smoked Oak token set, stated once.
  *
  * Both forms are here deliberately. `@theme` generates Tailwind utilities for
  * the chrome; the plain custom properties under `:root` are what the canvas
@@ -14,31 +14,41 @@
  */
 
 @theme {
-  --color-mat-void: #0b0d10;
-  --color-mat-felt: #15181d;
-  --color-mat-raised: #1e232a;
-  --color-edge-hair: #2c333c;
-  --color-ink-primary: #edf0f4;
-  --color-ink-muted: #8a929e;
-  --color-ink-secondary: #b9c1cc;
-  --color-mat-deep: #101318;
-  --color-edge-hair-light: #363e49;
+  --color-mat-void: #F6F2EB;
+  --color-mat-deep: #ECE6DC;
+  --color-mat-felt: #EFEAE1;
+  --color-mat-raised: #FFFFFF;
+  --color-edge-hair: #D6CEC2;
+  --color-edge-hair-light: #BFB5A6;
+  --color-handle-bar: #7A7066;
 
-  /* Mode and state hues (2026-10-20 modern-look spec). Never the only signal:
-     a Badge always carries its word, a danger button its label. */
-  --color-success: #5ecfa0;
-  --color-warn: #f0a855;
-  --color-danger: #ff6b6b;
+  /* Dark smoked-oak play board well & warm daylight bloom tint. */
+  --color-board-void: #221E1B;
+  --color-board-felt: #2A2420;
+  --color-board-edge: #6E6257;
+  --color-light-tint: #FFF6E5;
 
-  /* Extraction lands at step 4 (§13). Until then everything runs on the
-     fallback, which is also what an empty library and a first run get. */
-  --color-accent: #6fa8ff;
-  --color-accent-bloom: #6fa8ff;
-  --color-accent-tray: #6fa8ff;
-  --color-accent-fallback: #6fa8ff;
+  --color-ink-primary: #1F1B18;
+  --color-ink-secondary: #4A433C;
+  --color-ink-muted: #635A51;
+  --color-ink-on-accent: #FFFFFF;
+  --color-ink-on-board: #F6F2EB;
 
-  --radius-sm: 8px;
-  --radius-md: 14px;
+  /* Mode and state hues. Never the only signal: a Badge always carries its
+     word, a danger button its label. */
+  --color-success: #2D7A56;
+  --color-warn: #9A5B13;
+  --color-danger: #B83A3A;
+
+  /* Terracotta-sienna fallback accent, overridden per photo by `extractAccent`
+     / `accentFromDominant` through `ensureContrast`. */
+  --color-accent: #B84A2E;
+  --color-accent-bloom: #B84A2E;
+  --color-accent-tray: #B84A2E;
+  --color-accent-fallback: #B84A2E;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
   --radius-lg: 22px;
   /* Buttons and badges (modernize spec C8, owner ruling 2026-11-21). */
   --radius-pill: 999px;
@@ -53,17 +63,17 @@
 
   /* §C Track 3: rem, not px — Dynamic Type scales with the browser's root
      font size only when text is expressed relative to it. 16px root. */
-  --text-1: 0.75rem; /* 12px */
-  --text-2: 0.875rem; /* 14px */
-  --text-3: 1rem; /* 16px */
+  --text-1: 0.8125rem; /* 13px */
+  --text-2: 0.9375rem; /* 15px */
+  --text-3: 1.0625rem; /* 17px */
   --text-4: 1.25rem; /* 20px */
   --text-5: 1.75rem; /* 28px */
-  --text-6: 2.5rem; /* 40px */
-  --text-7: 4rem; /* 64px */
+  --text-6: 2.375rem; /* 38px */
+  --text-7: 3.5rem; /* 56px */
 
-  --font-ui: 'Inter Tight', system-ui, sans-serif;
-  --font-data: 'IBM Plex Mono', ui-monospace, monospace;
-  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-display: 'Newsreader', Georgia, serif;
+  --font-ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font-data: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
 
   /* Eyebrows and badges: the one tracked-caps setting. */
   --tracking-eyebrow: 0.1em;
@@ -76,44 +86,58 @@
 
 :root {
   /* Consumed by the canvas, which predates Tailwind and stays independent of it. */
-  --mat-void: #0b0d10;
-  --mat-felt: #15181d;
-  --mat-raised: #1e232a;
-  --edge-hair: #2c333c;
-  --ink-primary: #edf0f4;
-  --ink-muted: #8a929e;
-  --ink-secondary: #b9c1cc;
-  --mat-deep: #101318;
-  --edge-hair-light: #363e49;
-  --success: #5ecfa0;
-  --warn: #f0a855;
-  --danger: #ff6b6b;
-  --accent: #6fa8ff;
-  --accent-fallback: #6fa8ff;
+  --mat-void: #F6F2EB;
+  --mat-deep: #ECE6DC;
+  --mat-felt: #EFEAE1;
+  --mat-raised: #FFFFFF;
+  --edge-hair: #D6CEC2;
+  --edge-hair-light: #BFB5A6;
+  --handle-bar: #7A7066;
+
+  --board-void: #221E1B;
+  --board-felt: #2A2420;
+  --board-edge: #6E6257;
+  --light-tint: #FFF6E5;
+
+  --ink-primary: #1F1B18;
+  --ink-secondary: #4A433C;
+  --ink-muted: #635A51;
+  --ink-on-accent: #FFFFFF;
+  --ink-on-board: #F6F2EB;
+
+  --success: #2D7A56;
+  --warn: #9A5B13;
+  --danger: #B83A3A;
+
+  --accent: #B84A2E;
+  --accent-fallback: #B84A2E;
 
   /* Derived from the live accent, which App.tsx sets on this same element
      per photo — so a selected fill or glow always matches the extracted hue
-     rather than the fallback blue. Re-declared on `[data-accent-scope]` below:
-     a custom property resolves its var() where it is declared, so a scope that
-     sets only `--accent` would inherit these already mixed from :root's. */
-  --accent-dim: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-glow: color-mix(in srgb, var(--accent) 50%, transparent);
+     rather than the fallback terracotta. Re-declared on `[data-accent-scope]`
+     below: a custom property resolves its var() where it is declared, so a
+     scope that sets only `--accent` would inherit these already mixed from
+     :root's. */
+  --accent-dim: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 32%, transparent);
 
-  --shadow-raise: 0 8px 24px rgb(0 0 0 / 0.35);
-  --shadow-accent: 0 4px 20px var(--accent-glow);
+  /* Soft paper elevation shadows for Alabaster Lightbox chrome. */
+  --shadow-card: 0 1px 3px rgb(31 27 24 / 0.06), 0 4px 12px rgb(31 27 24 / 0.05);
+  --shadow-raise: 0 8px 28px rgb(31 27 24 / 0.14);
+  --shadow-accent: 0 4px 14px var(--accent-glow);
 
   /* §13: 44pt floor, everywhere. */
   --touch-min: 44px;
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 /* A subtree with its own accent (Shell, on the daily's hue) re-derives the
    tokens built from it. */
 [data-accent-scope] {
-  --accent-dim: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-glow: color-mix(in srgb, var(--accent) 50%, transparent);
-  --shadow-accent: 0 4px 20px var(--accent-glow);
+  --accent-dim: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 32%, transparent);
+  --shadow-accent: 0 4px 14px var(--accent-glow);
 }
 
 /* §C Track 3: comfort mode retargets the one variable every touch target reads. */
@@ -190,9 +214,9 @@ button,
  * Static metadata — "62% · 150 pieces", "Ghost underlay 40%", a setting's
  * subline. Pairing B (modernize spec §3, owner ruling 2026-11-21): mono is for
  * eyebrows and numerals that tick in place; everything else a player reads is
- * Inter Tight, at 14 rather than 12, with tabular numerals so a changing count
- * does not shift its line. No colour here: this is unlayered CSS and would
- * outrank the caller's `text-[var(--ink-*)]` utility.
+ * Atkinson Hyperlegible Next, at 15 rather than 13, with tabular numerals so a
+ * changing count does not shift its line. No colour here: this is unlayered CSS
+ * and would outrank the caller's `text-[var(--ink-*)]` utility.
  * `test/ui/type-roles.test.ts` holds the line.
  */
 .meta {
