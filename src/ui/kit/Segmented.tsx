@@ -31,10 +31,10 @@ export function Segmented<T extends string | number>({
   options,
   value,
   onChange,
-  wrap = false,
+  wrap: _wrap = false,
 }: SegmentedProps<T>): React.ReactElement {
   return (
-    <div className={`flex gap-2 ${wrap ? 'flex-wrap' : ''}`}>
+    <div className="flex flex-wrap gap-1 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-deep)] p-1">
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -45,10 +45,10 @@ export function Segmented<T extends string | number>({
             aria-pressed={selected}
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
-            className={`touch-target ${wrap ? 'flex-auto' : 'flex-1'} rounded-[var(--radius-sm)] px-2 text-2 transition-colors duration-[var(--duration-fast)] disabled:opacity-40 ${
+            className={`touch-target max-w-full min-w-fit flex-1 rounded-[var(--radius-sm)] px-3 py-1.5 text-2 transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] ${
               selected
-                ? 'border-2 border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--accent)]'
-                : 'border border-[var(--edge-hair)] text-[var(--ink-muted)]'
+                ? 'border border-[var(--edge-hair)] bg-[var(--mat-raised)] text-[var(--ink-primary)] shadow-[var(--shadow-card)]'
+                : 'border border-transparent text-[var(--ink-secondary)] enabled:hover:text-[var(--ink-primary)]'
             }`}
           >
             {option.content}

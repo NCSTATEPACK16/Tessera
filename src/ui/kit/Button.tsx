@@ -16,17 +16,19 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: React.Ref<HTMLButtonElement>;
 }
 
-// Primary is a fill with no glow: the 2026-10-25 audit flagged the coloured
-// halo on every screen, and the brief says no drop-shadow soup.
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-[var(--accent)] text-[var(--mat-void)]',
-  default: 'border border-[var(--edge-hair)] bg-[var(--mat-raised)] text-[var(--ink-primary)]',
-  ghost: 'border border-[var(--edge-hair)] text-[var(--ink-muted)]',
-  // Over a photo (Today's hero): primary ink, no fill — `ghost`'s muted ink
-  // fails AA on the scrim (modernize §4).
-  outline: 'border border-[var(--edge-hair-light)] text-[var(--ink-primary)]',
+  primary:
+    'bg-[var(--accent)] text-[var(--ink-on-accent)] shadow-[var(--shadow-accent)] enabled:hover:brightness-95',
+  default:
+    'border border-[var(--edge-hair)] bg-[var(--mat-raised)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] enabled:hover:border-[var(--edge-hair-light)]',
+  ghost:
+    'bg-transparent text-[var(--ink-secondary)] enabled:hover:bg-[var(--mat-deep)] enabled:hover:text-[var(--ink-primary)]',
+  // Over a photo (Today's hero): primary ink, no fill — keeps contrast crisp
+  // on the scrim while providing subtle hover feedback on alabaster surfaces.
+  outline:
+    'border border-[var(--edge-hair-light)] bg-transparent text-[var(--ink-primary)] enabled:hover:bg-[var(--mat-deep)]',
   danger:
-    'border border-[color-mix(in_srgb,var(--danger)_25%,transparent)] bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-[var(--danger)]',
+    'border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[var(--mat-raised)] text-[var(--danger)] shadow-[var(--shadow-card)] enabled:hover:bg-[color-mix(in_srgb,var(--danger)_8%,transparent)]',
 };
 
 const SIZES = { md: 'px-4 text-2', lg: 'px-5 py-3 text-3' } as const;
@@ -41,7 +43,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`touch-target rounded-[var(--radius-pill)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:scale-[0.96] disabled:opacity-40 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`touch-target rounded-[var(--radius-pill)] transition-[transform,background-color,border-color,filter] duration-[var(--duration-fast)] ease-[var(--ease-standard)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:border disabled:border-[var(--edge-hair)] disabled:bg-[var(--mat-deep)] disabled:text-[var(--ink-muted)] disabled:shadow-none ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...rest}
     />
   );
