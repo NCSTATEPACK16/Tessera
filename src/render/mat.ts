@@ -20,7 +20,7 @@ export interface MatPalette {
 
 /** Surface tokens per finish. Only these four tokens change (§13). */
 export const MAT_PALETTES: Record<MatFinish, MatPalette> = {
-  felt: { void: '#0B0D10', felt: '#15181D', raised: '#1E232A', hair: '#2C333C', light: false },
+  felt: { void: '#221E1B', felt: '#2A2420', raised: '#362F2A', hair: '#6E6257', light: false },
   linen: { void: '#D9D4C9', felt: '#E8E4DC', raised: '#F2EFE9', hair: '#C6BFB1', light: true },
   walnut: { void: '#1A1310', felt: '#2A1E18', raised: '#382820', hair: '#4A362B', light: false },
   slate: { void: '#0E1114', felt: '#1B2026', raised: '#252C34', hair: '#38424C', light: false },

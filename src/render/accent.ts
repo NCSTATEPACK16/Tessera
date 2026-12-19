@@ -7,11 +7,11 @@
  * `binByColour` does the same thing) — extraction never touches image data
  * a second time.
  *
- * **The clamp is the difference between a bloom and a stain.** A photo's
- * dominant colours are not always a colour you want to build UI chrome out
- * of — force `L` into 0.62–0.78 and `C` into 0.09–0.16 before anything uses
- * the result. A muddy photo still yields a clean hex; it just stops being a
- * muddy hex on a near-black mat, which reads as dirt rather than light.
+ * **The clamp is the difference between an archival ink and a stain.** A
+ * photo's dominant colours are not always a colour you want to build UI chrome
+ * out of — force `L` into 0.34–0.54 and `C` into 0.09–0.17 before anything
+ * uses the result. On light alabaster chrome, a pale photo still yields a rich
+ * archival ink that stays legible instead of washing out.
  *
  * Extraction must never block the start of play (§13) — every path here
  * either returns a real result or `ACCENT_FALLBACK`, and never throws.
@@ -21,23 +21,27 @@ import type { ColourInput } from '@/tray/colour';
 import { hexOf, hueOf, kMeans, okLabToSrgb, srgbToOkLab } from '@/tray/colour';
 import type { OkLab } from '@/tray/colour';
 
-export const ACCENT_FALLBACK = '#6FA8FF';
+export const ACCENT_FALLBACK = '#B84A2E';
 
-const CLAMP_L = { min: 0.62, max: 0.78 };
-const CLAMP_C = { min: 0.09, max: 0.16 };
+const CLAMP_L = { min: 0.34, max: 0.54 };
+const CLAMP_C = { min: 0.09, max: 0.17 };
 const MIN_HUE_SEPARATION_DEG = 25;
 const DOMINANT_COUNT = 3;
 
 /**
- * `--mat-raised` (#1E232A, theme.css), not `--mat-void` — the accent sits on
- * both as either text/border colour or a light background, and raised is the
- * harder of the two to clear: it is lighter than void, so it costs more
- * contrast, not less. Passing against raised passes against void for free.
+ * `--mat-raised` (#FFFFFF, theme.css) and `--mat-void` (#F6F2EB, theme.css).
+ * On light alabaster chrome, `--mat-void` is darker than `--mat-raised`, so it
+ * is the harder surface to clear: an accent clearing 4.5:1 against
+ * `--mat-void` automatically clears even higher contrast against `--mat-raised`
+ * AND guarantees `--ink-on-accent` (#FFFFFF) clears 4.5:1 on the accent.
  */
-export const MAT_RAISED_RGB: [number, number, number] = [30, 35, 42];
+export const MAT_RAISED_RGB: [number, number, number] = [255, 255, 255];
+export const MAT_VOID_RGB: [number, number, number] = [246, 242, 235];
+export const INK_ON_ACCENT_RGB: [number, number, number] = [255, 255, 255];
 /** WCAG 2.1 AA, normal text. */
 export const WCAG_MIN_CONTRAST = 4.5;
 const CONTRAST_L_STEP = 0.01;
+const CONTRAST_L_MIN = 0.15;
 const CONTRAST_L_MAX = 0.95;
 
 export interface AccentTokens {
@@ -132,21 +136,33 @@ export function contrastRatio(
 }
 
 /**
- * The second pass, after `clampToAccentRange`: walk OKLab lightness upward
- * until the colour actually clears `minRatio` against `against`, rather than
- * assuming the clamp's L/C band is always enough — it is not (see the
- * near-miss test in `accent.test.ts`, a real value the clamp alone permits).
- * Hue and chroma magnitude are held fixed; only L moves. Never throws — an
- * unreachable ratio returns the best L found, the same never-block posture
- * `extractAccent` already keeps for every other failure mode here.
+ * The second pass, after `clampToAccentRange`: walk OKLab lightness away from
+ * `against` until the colour actually clears `minRatio` — downward toward
+ * `CONTRAST_L_MIN` on light surfaces (`relativeLuminance(against) > 0.5`),
+ * upward toward `CONTRAST_L_MAX` on dark surfaces — rather than assuming the
+ * clamp's L/C band is always enough. Hue and chroma magnitude are held fixed;
+ * only L moves. If `lab` already clears `minRatio`, it is returned untouched.
+ * Never throws — an unreachable ratio returns the best L found, the same
+ * never-block posture `extractAccent` already keeps for every other failure
+ * mode here.
  */
 export function ensureContrast(
   lab: OkLab,
   against: readonly [number, number, number],
   minRatio: number,
 ): OkLab {
+  if (contrastRatio(okLabToSrgb(lab), against) >= minRatio) return lab;
+
   let candidate = lab;
-  for (let L = lab.L; L <= CONTRAST_L_MAX; L += CONTRAST_L_STEP) {
+  if (relativeLuminance(against) > 0.5) {
+    for (let L = lab.L - CONTRAST_L_STEP; L >= CONTRAST_L_MIN; L -= CONTRAST_L_STEP) {
+      candidate = { ...lab, L };
+      if (contrastRatio(okLabToSrgb(candidate), against) >= minRatio) return candidate;
+    }
+    return candidate;
+  }
+
+  for (let L = lab.L + CONTRAST_L_STEP; L <= CONTRAST_L_MAX; L += CONTRAST_L_STEP) {
     candidate = { ...lab, L };
     if (contrastRatio(okLabToSrgb(candidate), against) >= minRatio) return candidate;
   }
@@ -195,12 +211,14 @@ export function extractAccent(
     const ranked = rankBySize(samples, centroids);
 
     // `ensureContrast` is only for `accent` — the token used as interactive
-    // text/border colour against dark chrome. `accentBloom`/`accentTray`
-    // drive a light/glow effect, not legibility, so they stay on the clamp
-    // alone.
+    // text/border/fill colour against alabaster chrome. Passing `MAT_VOID_RGB`
+    // (#F6F2EB) guarantees ≥4.5:1 on both `--mat-void` and `--mat-raised`
+    // (#FFFFFF) as well as white `--ink-on-accent` on `bg-[var(--accent)]`.
+    // `accentBloom`/`accentTray` drive a light/glow effect, not legibility,
+    // so they stay on the clamp alone.
     const accent = ensureContrast(
       clampToAccentRange(ranked[0]!),
-      MAT_RAISED_RGB,
+      MAT_VOID_RGB,
       WCAG_MIN_CONTRAST,
     );
     const bloom = ensureHueSeparation(accent, clampToAccentRange(ranked[1] ?? ranked[0]!));
@@ -245,5 +263,5 @@ export function accentFromDominant(dominant: readonly string[]): string {
     }
   }
   if (!best) return ACCENT_FALLBACK;
-  return hexOf(ensureContrast(clampToAccentRange(best), MAT_RAISED_RGB, WCAG_MIN_CONTRAST));
+  return hexOf(ensureContrast(clampToAccentRange(best), MAT_VOID_RGB, WCAG_MIN_CONTRAST));
 }

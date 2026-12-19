@@ -37,17 +37,23 @@ import {
   mergeSeamIntensity,
   progressBloomIntensity,
 } from './light';
-import { drawMat } from './mat';
+import { MAT_PALETTES, drawMat } from './mat';
 import type { Scene, ScenePiece } from './scene';
 import { emptyScene } from './scene';
 
-/** `--mat-deep`: the thumbnail's ground before the photo is drawn over it. */
-const THUMBNAIL_GROUND = '#101318';
+/** `--board-void`: the thumbnail's smoked-oak ground before the photo is drawn over it. */
+const THUMBNAIL_GROUND = '#221E1B';
 
 /** §07's outline holds roughly as long as the glow it accompanies. */
 const HINT_OUTLINE_HOLD_MS = HINT_GLOW_DECAY_END_MS;
 /** Fallback accent, matching `ACCENT_FALLBACK` in `render/accent.ts` — used until `setAccent` is called. */
-const DEFAULT_ACCENT = 'rgba(111, 168, 255, 0.9)';
+const DEFAULT_ACCENT = 'rgba(184, 74, 46, 0.9)';
+/** Fallback warm daylight bloom tint (`--light-tint`). */
+const DEFAULT_LIGHT_TINT = '#FFF6E5';
+/** Cap completion's additive bloom over the already-bloomed static layer (Review #4). */
+const COMPLETION_BLOOM_SCALE = 0.45;
+/** Warm daylight wash layered over completion bloom so bright photos glow without clipping. */
+const COMPLETION_TINT_ALPHA = 0.22;
 /** World-space stroke weight for the edge-highlight assist, before the /zoom conversion. */
 const EDGE_HIGHLIGHT_WIDTH = 2;
 
@@ -107,6 +113,8 @@ export class Renderer {
   private hintOutlineStartMs: number | null = null;
   /** §13: the photo's own accent, written by `setAccent`. `DEFAULT_ACCENT` until then. */
   private accentColor = DEFAULT_ACCENT;
+  /** Warm daylight bloom tint token (`--light-tint`) for completion luminance. */
+  private lightTint: string;
   /** §07's merge seam, world units, or null when no merge is animating. */
   private mergeSeamRect: Rect | null = null;
   private mergeSeamStartMs: number | null = null;
@@ -130,6 +138,7 @@ export class Renderer {
 
   constructor(private readonly options: RendererOptions) {
     this.pixelRatio = options.pixelRatio ?? Math.min(globalThis.devicePixelRatio || 1, 2);
+    this.lightTint = readLightTint();
 
     for (const name of ['mat', 'static', 'dynamic', 'overlay'] as const) {
       const canvas = document.createElement('canvas');
@@ -432,6 +441,9 @@ export class Renderer {
     const ctx = this.layerContext('static');
     ctx.clearRect(0, 0, this.viewport.w, this.viewport.h);
     this.applyCamera(ctx);
+    // Subtle recessed well before the ghost underlay so the photo never gets
+    // covered by the frame fill.
+    this.drawBoardWell(ctx);
     if (this.ghostBitmap && this.ghostOpacity > 0) {
       ctx.save();
       if (this.ghostSlots && this.ghostSlots.length > 0) {
@@ -495,9 +507,28 @@ export class Renderer {
     if (this.completionStartMs === null) return;
 
     const elapsed = performance.now() - this.completionStartMs;
+    const intensity = completionIntensity(elapsed);
     const staticCanvas = this.byName.get('static')?.canvas;
     ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
-    if (staticCanvas) this.drawBloom(ctx, staticCanvas, completionIntensity(elapsed), 12);
+    if (staticCanvas && intensity > 0) {
+      // Static already carries progress bloom; scale the additive pass down and
+      // layer a warm daylight wash so bright photos glow without clipping to white.
+      this.drawBloom(ctx, staticCanvas, intensity * COMPLETION_BLOOM_SCALE, 12);
+
+      const { boardW, boardH } = this.scene;
+      const washAlpha = intensity * COMPLETION_TINT_ALPHA * this.lightScale;
+      if (boardW > 0 && boardH > 0 && washAlpha > 0) {
+        const topLeft = worldToScreen(this.camera, this.viewport, { x: 0, y: 0 });
+        const w = boardW * this.camera.zoom;
+        const h = boardH * this.camera.zoom;
+        ctx.save();
+        ctx.globalCompositeOperation = 'soft-light';
+        ctx.globalAlpha = washAlpha;
+        ctx.fillStyle = this.lightTint;
+        ctx.fillRect(topLeft.x, topLeft.y, w, h);
+        ctx.restore();
+      }
+    }
 
     if (elapsed >= COMPLETION_RAMP_MS + COMPLETION_HOLD_MS) {
       this.scheduler.stopAnimating('completion');
@@ -535,10 +566,21 @@ export class Renderer {
     if (!bctx) return;
 
     bctx.clearRect(0, 0, w, h);
-    // Source-space rect mirrors `target`, mapped 1:1 in CSS px — both `source`
-    // (a layer canvas) and `ctx` share this renderer's pixel ratio, so no
-    // separate device-pixel conversion is needed here.
-    bctx.drawImage(source, target.x, target.y, target.w, target.h, 0, 0, w, h);
+    // `target` is in CSS px, while `source` is a layer canvas whose backing
+    // store is `viewport.w * pixelRatio` × `viewport.h * pixelRatio`, so scale
+    // the source rect into device pixels before downsampling.
+    const dpr = this.pixelRatio;
+    bctx.drawImage(
+      source,
+      target.x * dpr,
+      target.y * dpr,
+      target.w * dpr,
+      target.h * dpr,
+      0,
+      0,
+      w,
+      h,
+    );
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -576,6 +618,7 @@ export class Renderer {
       const w = this.hintOutlineRect.w * this.camera.zoom;
       const h = this.hintOutlineRect.h * this.camera.zoom;
       ctx.save();
+      ctx.globalAlpha = this.lightScale;
       ctx.strokeStyle = this.accentColor;
       ctx.lineWidth = 1;
       ctx.strokeRect(topLeft.x, topLeft.y, w, h);
@@ -632,25 +675,31 @@ export class Renderer {
   /**
    * §09: the border traces once in accent light, clockwise from the
    * top-left. A single dash whose length grows from 0 to the perimeter reads
-   * as the line drawing itself, rather than a full stroke fading in.
+   * as the line drawing itself, rather than a full stroke fading in. Under
+   * gentle light (Comfort mode or reduced motion), the full subtle border
+   * appears immediately without the sweeping dash trace.
    */
   private paintEdgeFrame(ctx: CanvasRenderingContext2D): void {
     if (this.edgeFrameStartMs === null) return;
 
     const elapsed = performance.now() - this.edgeFrameStartMs;
+    const reduced = this.lightScale < 1;
     const { boardW, boardH } = this.scene;
-    const progress = edgeFrameProgress(elapsed);
+    const progress = reduced ? 1 : edgeFrameProgress(elapsed);
     if (boardW > 0 && boardH > 0 && progress > 0) {
       const topLeft = worldToScreen(this.camera, this.viewport, { x: 0, y: 0 });
       const w = boardW * this.camera.zoom;
       const h = boardH * this.camera.zoom;
-      const perimeter = 2 * (w + h);
 
       ctx.save();
+      ctx.globalAlpha = this.lightScale;
       ctx.strokeStyle = this.accentColor;
       ctx.lineWidth = 2;
-      ctx.setLineDash([perimeter * progress, perimeter]);
-      ctx.lineDashOffset = 0;
+      if (!reduced) {
+        const perimeter = 2 * (w + h);
+        ctx.setLineDash([perimeter * progress, perimeter]);
+        ctx.lineDashOffset = 0;
+      }
       ctx.strokeRect(topLeft.x, topLeft.y, w, h);
       ctx.restore();
     }
@@ -693,14 +742,42 @@ export class Renderer {
     ctx.translate(-this.camera.x, -this.camera.y);
   }
 
+  /**
+   * Subtle recessed fill for the board frame, drawn before the ghost underlay.
+   * Uses a pure-black alpha tint rather than an opaque colour so the static
+   * layer's additive `'lighter'` bloom never lights up the empty board well.
+   */
+  private drawBoardWell(ctx: CanvasRenderingContext2D): void {
+    const { boardW, boardH } = this.scene;
+    if (boardW <= 0 || boardH <= 0) return;
+
+    const palette = MAT_PALETTES[this.scene.finish];
+    ctx.save();
+    ctx.fillStyle = palette.light ? 'rgba(0, 0, 0, 0.05)' : 'rgba(0, 0, 0, 0.22)';
+    ctx.fillRect(0, 0, boardW, boardH);
+    ctx.restore();
+  }
+
   private drawBoardOutline(ctx: CanvasRenderingContext2D): void {
     const { boardW, boardH } = this.scene;
     if (boardW <= 0 || boardH <= 0) return;
 
+    const palette = MAT_PALETTES[this.scene.finish];
+    const px = 1 / this.camera.zoom;
     ctx.save();
-    ctx.lineWidth = 1 / this.camera.zoom;
-    ctx.strokeStyle = 'rgba(44,51,60,0.9)';
+    // Crisp 1.5px screen-equivalent border from the finish's edge token
+    // (e.g. `#6E6257` against dark smoked oak `#221E1B`).
+    ctx.lineWidth = 1.5 * px;
+    ctx.strokeStyle = palette.hair;
     ctx.strokeRect(0, 0, boardW, boardH);
+
+    // Subtle inner recessed lip so the frame reads as a sunken well.
+    const inset = 1.5 * px;
+    if (boardW > inset * 2 && boardH > inset * 2) {
+      ctx.lineWidth = px;
+      ctx.strokeStyle = palette.light ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.35)';
+      ctx.strokeRect(inset, inset, boardW - inset * 2, boardH - inset * 2);
+    }
     ctx.restore();
   }
 
@@ -842,6 +919,14 @@ export class Renderer {
     }
     return drawn;
   }
+}
+
+function readLightTint(): string {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') {
+    return DEFAULT_LIGHT_TINT;
+  }
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--light-tint').trim();
+  return value || DEFAULT_LIGHT_TINT;
 }
 
 /**
