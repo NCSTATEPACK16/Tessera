@@ -50,9 +50,11 @@ import { emptyScene } from '@/render/scene';
 import type { Scene, ScenePiece } from '@/render/scene';
 import type { PuzzleAssists } from '@/play/setup';
 import { floorDifficulty } from '@/play/setup';
+import { loadPhoto } from '@/persist/photos';
 import { packPieces, unpackPieces } from '@/persist/snapshot';
 import type { SessionSnapshot } from '@/persist/snapshot';
 import { THUMBNAIL_WIDTH } from '@/persist/thumbnail';
+import { lightGain } from '@/render/light';
 import type { Lens } from '@/tray/lenses';
 
 /** Every assist off — what a puzzle configured without them saves as. */
@@ -119,6 +121,8 @@ export interface RuntimeSummary {
 
 export interface PlayRuntimeOptions {
   container: HTMLElement;
+  /** Settings' Sound switch. Absent reads as on. */
+  soundEnabled?: boolean;
   source: ImageBitmap;
   seed: number;
   /** Step 5c: the library/save key for this puzzle instance. */
@@ -258,8 +262,15 @@ export class PlayRuntime {
   private ghostSource: ImageBitmap | null = null;
   /** The source at thumbnail width, for the library thumbnail's unlit underlay. */
   private thumbSource: ImageBitmap | null = null;
+  /** Guards the one-time lazy decode when ghost underlay is turned on mid-session. */
+  private ghostLoadPromise: Promise<void> | null = null;
   /** §C Track 3: kept for `ghostSlots()` to build adaptive alpha from `meanColor`. */
   private cutPieces: CutPiece[] = [];
+  private reducedMotion: boolean;
+  private motionQuery: MediaQueryList | null = null;
+  private readonly onMotionChange = (event: MediaQueryListEvent): void => {
+    this.setReducedMotion(event.matches);
+  };
 
   /**
    * The pause sheet changes assists and tolerance mid-session, and
@@ -277,6 +288,49 @@ export class PlayRuntime {
     // A puzzle resumed with comfort already on in its saved snapshot must not
     // open at a tighter tolerance than comfort permits.
     this.liveDifficulty = floorDifficulty(options.difficulty ?? 'standard', this.liveAssists.comfort);
+    this.reducedMotion = options.reducedMotion ?? prefersReducedMotion();
+    this.audio.setMuted(options.soundEnabled === false);
+  }
+
+  /** Settings' Sound switch, live. */
+  setSoundEnabled(enabled: boolean): void {
+    this.audio.setMuted(!enabled);
+  }
+
+  /** Updates live reduced-motion state on session and renderer light scale. */
+  setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+    this.session?.setReducedMotion(reduced);
+    this.renderer.setLightScale(lightGain(this.liveAssists.comfort || reduced));
+    this.render();
+  }
+
+  /** Lazily decodes the stored photo so mid-session ghost underlay works even if started at 0%. */
+  private ensureGhostSource(): void {
+    if (this.ghostSource || this.ghostLoadPromise || this.destroyed) return;
+    this.ghostLoadPromise = loadPhoto(this.options.puzzleId)
+      .then((bitmap) => {
+        if (this.destroyed) {
+          bitmap.close();
+          return;
+        }
+        this.ghostSource = bitmap;
+        if (this.liveAssists.ghostOpacity > 0) {
+          this.renderer.setGhostUnderlay(
+            this.ghostSource,
+            this.liveAssists.ghostOpacity,
+            this.ghostSlots(this.liveAssists),
+          );
+          this.renderer.invalidate('static');
+          this.render();
+        }
+      })
+      .catch((error) => {
+        console.error('[ghost]', error);
+      })
+      .finally(() => {
+        this.ghostLoadPromise = null;
+      });
   }
 
   /** §C Track 3: per-piece adaptive alpha for the ghost underlay, from `CutPiece.meanColor`. */
@@ -294,12 +348,15 @@ export class PlayRuntime {
   /** Step 5c: the pause sheet's live settings. */
   setAssists(assists: PuzzleAssists): void {
     this.liveAssists = assists;
-    // Known gap: `ghostSource` is only copied in `start()`, and only when the
-    // assist was already on, so turning the ghost on mid-session has nothing
-    // to draw. Re-decoding the stored photo here is the follow-up.
-    this.renderer.setGhostUnderlay(this.ghostSource, assists.ghostOpacity, this.ghostSlots(assists));
+    const ghostBitmap =
+      assists.ghostOpacity > 0 ? (this.ghostSource ?? this.thumbSource) : null;
+    if (assists.ghostOpacity > 0 && !this.ghostSource) {
+      this.ensureGhostSource();
+    }
+    this.renderer.setGhostUnderlay(ghostBitmap, assists.ghostOpacity, this.ghostSlots(assists));
+    this.renderer.invalidate('static');
     this.renderer.setEdgeHighlight(assists.edgeHighlight);
-    this.renderer.setGentleLight(assists.comfort || prefersReducedMotion());
+    this.renderer.setLightScale(lightGain(assists.comfort || this.reducedMotion));
     this.controls?.setMinRelativeZoom(assists.largePieceMode ? REGION_LENS_ZOOM : MIN_ZOOM);
     this.controls?.setTremorDamping(assists.comfort);
     this.session?.setComfort(assists.comfort);
@@ -374,6 +431,10 @@ export class PlayRuntime {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.motionQuery) {
+      this.motionQuery.removeEventListener('change', this.onMotionChange);
+      this.motionQuery = null;
+    }
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
     if (this.regionTimer !== null) clearTimeout(this.regionTimer);
     this.clearHintAccrual();
@@ -956,9 +1017,7 @@ export class PlayRuntime {
       comfort: this.liveAssists.comfort,
       ...(this.options.startInTray !== undefined ? { startInTray: this.options.startInTray } : {}),
       ...(this.options.rotation !== undefined ? { rotation: this.options.rotation } : {}),
-      ...(this.options.reducedMotion !== undefined
-        ? { reducedMotion: this.options.reducedMotion }
-        : {}),
+      reducedMotion: this.reducedMotion,
       ...(restore
         ? {
             restoreBoard: {
@@ -1050,7 +1109,7 @@ export class PlayRuntime {
         // Its chip arrives with a short fade (`chip-in`), unless motion is
         // reduced. No flight is drawn: the drop point is over the tray, which
         // in both layouts covers the board canvas a flight would be drawn on.
-        if (returned) this.bumpTray(prefersReducedMotion() ? null : pieceId);
+        if (returned) this.bumpTray(this.reducedMotion ? null : pieceId);
         return returned;
       },
       onTap: (clusterId) => this.onBoardTap(clusterId),
@@ -1064,7 +1123,15 @@ export class PlayRuntime {
     this.renderer.setAccent(accent.accent);
     this.renderer.setGhostUnderlay(this.ghostSource, assists.ghostOpacity, this.ghostSlots(assists));
     this.renderer.setEdgeHighlight(assists.edgeHighlight);
-    this.renderer.setGentleLight(assists.comfort || prefersReducedMotion());
+    this.renderer.setLightScale(lightGain(assists.comfort || this.reducedMotion));
+    if (
+      this.options.reducedMotion === undefined &&
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function'
+    ) {
+      this.motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.motionQuery.addEventListener('change', this.onMotionChange);
+    }
     this.patch({
       status: 'playing',
       placed: session.summary.placed,
@@ -1227,7 +1294,7 @@ export class PlayRuntime {
     this.handoff = null;
     const chipPx = this.options.chipPx;
     const held = this.session?.scene().held[0];
-    if (!chipPx || !held || prefersReducedMotion()) return;
+    if (!chipPx || !held || this.reducedMotion) return;
     // The chip fits the same bitmap into its cell less `CHIP_INSET` a side.
     const chip = chipPx * (1 - 2 * CHIP_INSET);
     const start = chip / (Math.max(held.w, held.h) * this.camera.zoom);
@@ -1350,8 +1417,12 @@ export class PlayRuntime {
   }
 }
 
-function prefersReducedMotion(): boolean {
-  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 

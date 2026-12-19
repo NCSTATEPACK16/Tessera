@@ -77,14 +77,14 @@ export function ReferencePanel({
     <div className="px-[12px] pb-[8px]">
       {failed ? (
         <p
-          className={`meta flex ${compact ? 'h-[44px]' : 'h-[96px]'} items-center justify-center rounded-[var(--radius-sm)] border border-[var(--edge-hair)] text-[var(--ink-muted)]`}
+          className={`meta flex ${compact ? 'h-[44px]' : 'h-[96px]'} items-center justify-center rounded-[var(--radius-sm)] border border-[var(--edge-hair)] bg-[var(--mat-felt)] text-[var(--ink-muted)]`}
         >
           Reference photo not available yet
         </p>
       ) : (
         <canvas
           ref={canvasRef}
-          className={`block w-full rounded-[var(--radius-sm)] ${compact ? 'h-[44px]' : 'h-[96px]'}`}
+          className={`block w-full rounded-[var(--radius-sm)] border border-[var(--edge-hair)] bg-[var(--board-void)] ${compact ? 'h-[44px]' : 'h-[96px]'}`}
           aria-label="Reference photo thumbnail"
         />
       )}

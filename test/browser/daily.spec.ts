@@ -47,7 +47,7 @@ test('the hub is reachable from Today on a first visit', async ({ page }) => {
 
   // Every state of screen 11 that a brand-new player should see.
   await expect(page.getByLabel('Start today’s')).toBeVisible();
-  await expect(page.getByText('Start a streak.')).toBeVisible();
+  await expect(page.getByText('Start your daily record.')).toBeVisible();
   await expect(page.getByLabel(/^Completions, /)).toBeVisible();
   // v1 ships streak-only.
   await expect(page.getByText('Leaderboard')).toHaveCount(0);
@@ -144,7 +144,7 @@ test('finishing the daily starts the streak', async ({ page }) => {
   await freshVisit(page);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByLabel(/^Daily streak/).click();
-  await expect(page.getByText('Start a streak.')).toBeVisible();
+  await expect(page.getByText('Start your daily record.')).toBeVisible();
   await page.getByLabel('Start today’s').click();
 
   const board = new BoardPage(page);
@@ -158,7 +158,7 @@ test('finishing the daily starts the streak', async ({ page }) => {
   await expect(page.getByLabel('Play it again')).toBeVisible();
   await expect(page.getByText('day streak')).toBeVisible();
   await expect(page.getByText('day streak').locator('..')).toContainText('1');
-  await expect(page.getByText('Start a streak.')).toHaveCount(0);
+  await expect(page.getByText('Start your daily record.')).toHaveCount(0);
 });
 
 // The schema check that lived here (stores include `daily`) is a subset of

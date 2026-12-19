@@ -19,6 +19,8 @@ import { MAX_ZOOM, MIN_ZOOM } from '@/play/photo';
 import {
   clampGhostOpacity,
   DEFAULT_PUZZLE_CONFIG,
+  defaultPieceCount,
+  floorDifficulty,
   GHOST_OPACITY_MAX,
   isLowResForCount,
   PIECE_COUNT_LADDER,
@@ -42,13 +44,19 @@ export interface PuzzleSetupProps {
   source: ImageBitmap;
   onConfirm: (result: PuzzleSetupResult) => void;
   onBack: () => void;
+  /** Global Comfort mode preference (App.tsx persists via IndexedDB). */
+  comfortMode?: boolean;
+  onComfortMode?: (enabled: boolean) => void;
 }
 
 /**
- * The swatch shows *relative* piece size at a glance — a 50-piece swatch on a
- * dock-sized screen would otherwise be the width of the whole row.
+ * The swatch shows *relative* piece size at a glance. Phone caps at 28px so
+ * the 5-way row stays compact; wide/iPad screens unclamp to 52px so 50, 100,
+ * and 150 swatches are visibly distinct (Review #13).
  */
-const MAX_SWATCH_PX = 28;
+const PHONE_MAX_SWATCH_PX = 28;
+const WIDE_MAX_SWATCH_PX = 52;
+const MIN_SWATCH_PX = 10;
 
 const MODES: { value: PuzzleMode; label: string; sub: string }[] = [
   { value: 'classic', label: 'Classic', sub: '3 hints' },
@@ -61,8 +69,19 @@ const TOLERANCES: { value: SnapDifficulty; label: string }[] = [
   { value: 'generous', label: 'Generous' },
 ];
 
-export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): React.ReactElement {
-  const [targetCount, setTargetCount] = useState(DEFAULT_PUZZLE_CONFIG.targetCount);
+export function PuzzleSetup({
+  source,
+  onConfirm,
+  onBack,
+  comfortMode,
+  onComfortMode,
+}: PuzzleSetupProps): React.ReactElement {
+  // One-shot, not live: this screen is torn down before any resize matters.
+  const viewport = { w: window.innerWidth, h: window.innerHeight };
+  const isWide = viewport.w >= 768;
+  const maxSwatchPx = isWide ? WIDE_MAX_SWATCH_PX : PHONE_MAX_SWATCH_PX;
+
+  const [targetCount, setTargetCount] = useState<number>(() => defaultPieceCount(isWide));
   const [mode, setMode] = useState<PuzzleMode>(DEFAULT_PUZZLE_CONFIG.mode);
   const [rotation, setRotation] = useState(DEFAULT_PUZZLE_CONFIG.rotation);
   const [difficulty, setDifficulty] = useState<SnapDifficulty>(DEFAULT_PUZZLE_CONFIG.difficulty);
@@ -71,6 +90,14 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
   const [largePieceMode, setLargePieceMode] = useState(
     DEFAULT_PUZZLE_CONFIG.assists.largePieceMode,
   );
+  const [localComfort, setLocalComfort] = useState(DEFAULT_PUZZLE_CONFIG.assists.comfort);
+  const comfort = comfortMode ?? localComfort;
+  const toggleComfort = (): void => {
+    const next = !comfort;
+    if (onComfortMode) onComfortMode(next);
+    else setLocalComfort(next);
+    if (next) setDifficulty('generous');
+  };
 
   const [crop, setCrop] = useState<CropState>(INITIAL_CROP);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -81,9 +108,6 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
   const updateCrop = (next: Partial<CropState>): void =>
     setCrop((c) => clampCrop(source, { ...c, ...next }));
 
-  // One-shot, not live: this screen is torn down before any resize matters.
-  const viewport = { w: window.innerWidth, h: window.innerHeight };
-
   const handleConfirm = (): void => {
     // Minted here, on Start: backing out and choosing again must never reuse
     // a seed (the browser suite stubs `randomUUID` for exactly this call).
@@ -92,14 +116,12 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
       targetCount,
       mode,
       rotation,
-      difficulty,
+      difficulty: floorDifficulty(difficulty, comfort),
       assists: {
         ghostOpacity: clampGhostOpacity(ghostOpacity),
         edgeHighlight,
         largePieceMode,
-        // Comfort is toggled later, mid-play, from the pause sheet — not a
-        // choice offered at setup.
-        comfort: DEFAULT_PUZZLE_CONFIG.assists.comfort,
+        comfort,
         referencePanelOpen: DEFAULT_PUZZLE_CONFIG.assists.referencePanelOpen,
       },
     };
@@ -112,29 +134,26 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-[var(--mat-void)] text-[var(--ink-primary)]">
       <div
-        className="flex shrink-0 items-center gap-3 px-5 pb-2"
+        className="mx-auto flex w-full max-w-[72rem] shrink-0 items-center gap-3 px-5 pb-3"
         style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}
       >
-        <button
-          type="button"
-          aria-label="Back to photos"
-          onClick={onBack}
-          className="touch-target rounded-[var(--radius-md)] border border-[var(--edge-hair)] px-3 text-2 text-[var(--ink-muted)]"
-        >
+        <Button variant="default" aria-label="Back to photos" onClick={onBack}>
           ← Back
-        </button>
-        <div className="font-display text-4 text-[var(--ink-primary)]">
+        </Button>
+        <h1 className="m-0 font-display text-5 font-normal text-[var(--ink-primary)]">
           New puzzle
-        </div>
+        </h1>
       </div>
 
-      {/* iPad: the crop on the left, the choices on the right. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-5 md:flex-row md:items-start">
-        <div className="flex shrink-0 flex-col gap-2 md:sticky md:top-0 md:w-[60%]">
-          <CropCanvas source={source} state={crop} onChange={setCrop} gridCount={targetCount} />
-          <p className="meta text-center text-[var(--ink-muted)]">
+      {/* iPad: the smoked-oak framed crop on the left, archival choices on the right. */}
+      <div className="mx-auto flex min-h-0 w-full max-w-[72rem] flex-1 flex-col gap-5 overflow-y-auto px-5 pb-6 md:flex-row md:items-start">
+        <div className="flex shrink-0 flex-col gap-2 md:sticky md:top-0 md:w-[58%]">
+          <div className="rounded-[var(--radius-lg)] border border-[var(--board-edge)] bg-[var(--board-void)] p-3 shadow-[var(--shadow-card)]">
+            <CropCanvas source={source} state={crop} onChange={setCrop} gridCount={targetCount} />
+          </div>
+          <p className="meta m-0 text-center text-[var(--ink-muted)]">
             Drag to frame · pinch to zoom
           </p>
         </div>
@@ -145,20 +164,24 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
               PIECE COUNT
             </div>
             <Segmented
+              wrap
               value={targetCount}
               onChange={setTargetCount}
               options={PIECE_COUNT_LADDER.map((count) => {
-                const swatch = Math.min(pieceScreenSize(cropped, count, viewport), MAX_SWATCH_PX);
+                const raw = pieceScreenSize(cropped, count, viewport);
+                const swatch = Math.max(MIN_SWATCH_PX, Math.min(raw, maxSwatchPx));
                 return {
                   value: count,
                   ariaLabel: `Piece count: ${count}`,
                   content: (
-                    <span className="flex flex-col items-center gap-1 py-2">
+                    <span className="flex flex-col items-center justify-end gap-1.5 py-1.5">
                       <span
                         style={{ width: swatch, height: swatch }}
-                        className={`rounded-[3px] ${count === targetCount ? 'bg-[var(--accent)]' : 'bg-[var(--ink-muted)]'}`}
+                        className={`rounded-[3px] ${
+                          count === targetCount ? 'bg-[var(--accent)]' : 'bg-[var(--ink-muted)]'
+                        }`}
                       />
-                      {count}
+                      <span>{count}</span>
                     </span>
                   ),
                 };
@@ -178,7 +201,7 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
             <div className="eyebrow mb-2">
               MODE
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               {MODES.map(({ value, label, sub }) => {
                 const selected = mode === value;
                 return (
@@ -188,10 +211,10 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
                     aria-label={`Mode: ${label}`}
                     aria-pressed={selected}
                     onClick={() => setMode(value)}
-                    className={`flex flex-col items-center gap-1 rounded-[var(--radius-md)] py-3 ${
+                    className={`flex flex-col items-center gap-1 rounded-[var(--radius-md)] px-3 py-3 shadow-[var(--shadow-card)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                       selected
-                        ? 'border-2 border-[var(--accent)]'
-                        : 'border border-[var(--edge-hair)]'
+                        ? 'border-2 border-[var(--accent)] bg-[var(--accent-dim)]'
+                        : 'border border-[var(--edge-hair)] bg-[var(--mat-raised)] hover:border-[var(--edge-hair-light)]'
                     }`}
                   >
                     <div
@@ -208,12 +231,22 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-3 shadow-[var(--shadow-card)]">
+            <div className="min-w-0">
+              <div className="text-3 text-[var(--ink-primary)]">Comfort mode</div>
+              <div className="meta text-[var(--ink-muted)]">
+                Larger 60pt buttons, generous snap, gentle light
+              </div>
+            </div>
+            <Toggle label="Comfort mode" on={comfort} onChange={toggleComfort} />
+          </div>
+
           <button
             type="button"
             aria-expanded={moreOpen}
             aria-controls="setup-more-options"
             onClick={() => setMoreOpen((open) => !open)}
-            className="touch-target flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--edge-hair)] px-3 text-2 text-[var(--ink-primary)]"
+            className="touch-target flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 text-2 text-[var(--ink-primary)] shadow-[var(--shadow-card)] hover:border-[var(--edge-hair-light)]"
           >
             More options
             <span aria-hidden className="text-[var(--ink-muted)]">
@@ -223,11 +256,12 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
 
           {moreOpen && (
             <div id="setup-more-options" className="flex flex-col gap-5">
-              <div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-4 shadow-[var(--shadow-card)]">
                 <div className="eyebrow mb-2">
                   FRAME
                 </div>
                 <Segmented
+                  wrap
                   value={crop.aspect}
                   onChange={(aspect) => updateCrop({ aspect })}
                   options={ASPECTS.map(({ label, value }) => ({
@@ -247,7 +281,7 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
                     step={0.01}
                     value={crop.zoom}
                     onChange={(e) => updateCrop({ zoom: Number(e.target.value) })}
-                    className="min-h-[var(--touch-min)] flex-1"
+                    className="min-h-[var(--touch-min)] flex-1 accent-[var(--accent)]"
                   />
                   <Button
                     aria-label="Rotate 90 degrees"
@@ -260,8 +294,8 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--edge-hair)] p-3">
-                <div>
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-3 shadow-[var(--shadow-card)]">
+                <div className="min-w-0">
                   <div className="text-3 text-[var(--ink-primary)]">Rotation</div>
                   <div className="meta text-[var(--ink-muted)]">
                     Pieces can be rotated — significantly harder
@@ -270,7 +304,7 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
                 <Toggle label="Rotation" on={rotation} onChange={() => setRotation((r) => !r)} />
               </div>
 
-              <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] p-3">
+              <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-4 shadow-[var(--shadow-card)]">
                 <div className="eyebrow">
                   ASSISTS
                 </div>
@@ -278,12 +312,14 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
                 <div>
                   <div className="mb-1 text-2 text-[var(--ink-primary)]">Snap tolerance</div>
                   <Segmented
-                    value={difficulty}
+                    wrap
+                    value={floorDifficulty(difficulty, comfort)}
                     onChange={setDifficulty}
                     options={TOLERANCES.map(({ value, label }) => ({
                       value,
                       ariaLabel: `Snap tolerance: ${label}`,
-                      content: difficulty === value ? `✓ ${label}` : label,
+                      content: floorDifficulty(difficulty, comfort) === value ? `✓ ${label}` : label,
+                      disabled: comfort && value !== 'generous',
                     }))}
                   />
                 </div>
@@ -303,7 +339,7 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
                     step={0.01}
                     value={ghostOpacity}
                     onChange={(e) => setGhostOpacity(Number(e.target.value))}
-                    className="min-h-[var(--touch-min)] w-full"
+                    className="min-h-[var(--touch-min)] w-full accent-[var(--accent)]"
                   />
                 </div>
 
@@ -324,12 +360,14 @@ export function PuzzleSetup({ source, onConfirm, onBack }: PuzzleSetupProps): Re
 
       {/* Sticky, in the thumb zone, and never below the fold (v2 spec B4). */}
       <div
-        className="shrink-0 border-t border-[var(--edge-hair)] bg-[var(--mat-void)] px-5 pt-3"
+        className="shrink-0 border-t border-[var(--edge-hair)] bg-[var(--mat-raised)] px-5 pt-3 shadow-[var(--shadow-card)]"
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       >
-        <Button variant="primary" size="lg" aria-label="Start cutting" onClick={handleConfirm} className="w-full">
-          Start
-        </Button>
+        <div className="mx-auto w-full max-w-[72rem]">
+          <Button variant="primary" size="lg" aria-label="Start cutting" onClick={handleConfirm} className="w-full">
+            Start
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -13,6 +13,10 @@
 
 import { useEffect, useState } from 'react';
 import type { CompletionRecord } from '@/persist/completions';
+import { curatedPhotoById } from '@/play/curated';
+import { cardDateLabel } from '@/play/card';
+import { localDateKey } from '@/daily/dates';
+import { Badge, Icon } from './kit';
 import { ReopenedCard } from './ReopenedCard';
 
 export interface CollectionWallProps {
@@ -36,23 +40,37 @@ function WallTile({
     return () => URL.revokeObjectURL(objectUrl);
   }, [entry.thumbnailBlob]);
 
-  const date = new Date(entry.completedAt).toISOString().slice(0, 10);
+  const title = (entry.photoId ? curatedPhotoById(entry.photoId)?.name : undefined) ?? 'Your photo';
+  // The player's own calendar day — `toISOString` is UTC and names the wrong
+  // day for an evening finish west of Greenwich.
+  const dateKey = localDateKey(new Date(entry.completedAt));
+  const dateLabel = cardDateLabel(entry.completedAt);
 
   return (
     <button
       type="button"
       // The accessible name carries the facts the image cannot.
-      aria-label={`Puzzle finished ${date}, ${entry.pieceCount} pieces`}
+      aria-label={`Puzzle finished ${dateKey}, ${title}, ${entry.pieceCount} pieces${entry.cleanRun ? ', clean run' : ''}`}
       onClick={() => onOpen(entry)}
-      className="relative flex aspect-square touch-target items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-void)]"
+      className="touch-target flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-2 text-left shadow-[var(--shadow-card)] transition-[border-color,transform] duration-[var(--duration-fast)] hover:border-[var(--edge-hair-light)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] active:scale-[0.98]"
     >
-      {url && <img src={url} alt="" className="h-full w-full object-cover" />}
-      {entry.cleanRun && (
-        // A clean run is a glyph *and* a word, never colour alone (§13).
-        <span className="absolute bottom-1 left-1 rounded-[6px] bg-[color-mix(in_srgb,var(--mat-void)_70%,transparent)] px-1.5 py-0.5 meta text-[var(--ink-primary)]">
-          ✓ clean
-        </span>
-      )}
+      <div className="relative aspect-square w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--edge-hair)] bg-[var(--board-void)]">
+        {url && <img src={url} alt="" className="h-full w-full object-cover" />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-1 px-0.5 pb-0.5">
+        <div className="truncate font-display text-3 font-normal leading-tight text-[var(--ink-primary)]">
+          {title}
+        </div>
+        <div className="meta text-[var(--ink-muted)]">
+          {`${dateLabel} · ${entry.pieceCount} pieces`}
+        </div>
+        {entry.cleanRun && (
+          <div className="pt-0.5">
+            {/* A clean run is a glyph *and* a word, never colour alone (§13). */}
+            <Badge label="Clean" tone="success" icon={<Icon.Check size={12} />} />
+          </div>
+        )}
+      </div>
     </button>
   );
 }
@@ -67,11 +85,11 @@ export function CollectionWall({ entries }: CollectionWallProps): React.ReactEle
       </h1>
 
       {entries.length === 0 ? (
-        <div className="text-2 text-[var(--ink-muted)]">
+        <div className="rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-5 text-2 text-[var(--ink-muted)] shadow-[var(--shadow-card)]">
           Your finished puzzles gather here. Complete one and it becomes the first.
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {entries.map((entry) => (
             <WallTile key={entry.puzzleId} entry={entry} onOpen={setSelected} />
           ))}

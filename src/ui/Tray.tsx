@@ -76,6 +76,10 @@ export interface TrayProps {
    */
   onPullOut: (pieceId: PieceId, event: PointerEvent) => boolean;
   onLocate: (pieceId: PieceId) => void;
+  /** Keyboard pull-out for a tray chip (Enter / Space, Review #8). */
+  onKeyboardPullOut?: ((pieceId: PieceId) => void) | undefined;
+  /** Signals user interaction with the tray (FirstRun holds tray-reveal copy until then). */
+  onInteract?: (() => void) | undefined;
   /** A chip drag is in flight (§06) — the shelf shows its dashed placeholder. */
   dragging: boolean;
   /** §06's pull-out. The button that calls it is disabled below two pieces. */
@@ -183,6 +187,7 @@ export function Tray(props: TrayProps): React.ReactElement {
   // This is the disarm half of `openedSelect` and the reason it cannot leak.
   const onChipPointerDown = (pieceId: PieceId, event: React.PointerEvent): void => {
     openedSelect.current = null;
+    props.onInteract?.();
     pressChip(pieceId, event);
   };
 
@@ -192,11 +197,19 @@ export function Tray(props: TrayProps): React.ReactElement {
   // The dock has no peek to collide with and stacks them straight back up.
   const title = (
     <div className="flex items-center justify-between gap-[12px]">
-      <h2 className="eyebrow">Tray · {props.remaining} loose</h2>
+      <div className="flex min-w-0 flex-col">
+        <h2 className="eyebrow m-0 [overflow-wrap:anywhere]">Tray · {props.remaining} loose</h2>
+        {!props.docked && (
+          <p className="m-0 text-1 text-[var(--ink-muted)]">Swipe to browse · pull up to take</p>
+        )}
+      </div>
       <ReferenceButton
         loadBitmap={props.loadReferenceBitmap}
         open={props.referenceOpen}
-        onToggle={props.onReferenceToggle}
+        onToggle={() => {
+          props.onInteract?.();
+          props.onReferenceToggle();
+        }}
       />
     </div>
   );
@@ -210,7 +223,10 @@ export function Tray(props: TrayProps): React.ReactElement {
       binCount={props.binCount}
       pulse={props.pulseLenses ?? false}
       wrap={props.docked}
-      onPick={props.onPick}
+      onPick={(lens, arg) => {
+        props.onInteract?.();
+        props.onPick(lens, arg);
+      }}
     />
   );
 
@@ -264,8 +280,20 @@ export function Tray(props: TrayProps): React.ReactElement {
     });
   }, [props.lens, props.lensArg]);
 
+  // Distinct return-to-tray highlight, visually separated from `Shelf` (Pinned)
+  // so returning a piece from the board never accidentally pins it (Review #7).
+  const returnBanner = props.dragging && (
+    <div
+      aria-live="polite"
+      className="mx-[12px] my-[6px] shrink-0 rounded-[var(--radius-md)] border border-dashed border-[var(--accent)] bg-[var(--accent-dim)] px-[12px] py-[8px] text-center text-1 text-[var(--ink-primary)]"
+    >
+      Drop here to return to tray
+    </div>
+  );
+
   const grid = (
-    <div ref={gridWrap} className="flex min-h-0 flex-1 flex-col">
+    <div ref={gridWrap} className="flex min-h-0 flex-1 flex-col bg-[var(--mat-felt)]">
+      {returnBanner}
       <PieceGrid
         ids={props.ids}
         cell={CELL}
@@ -275,10 +303,17 @@ export function Tray(props: TrayProps): React.ReactElement {
         isOnMat={props.isOnMat}
         onChipPointerDown={onChipPointerDown}
         onLocate={props.onLocate}
+        onKeyboardPullOut={(id) => {
+          props.onInteract?.();
+          props.onKeyboardPullOut?.(id);
+        }}
         selecting={chrome.selecting}
         badgeOf={(id) => selection.current.badgeOf(id)}
         onChipClick={toggleSelected}
-        onScroll={props.onScroll}
+        onScroll={(top) => {
+          props.onInteract?.();
+          props.onScroll?.(top);
+        }}
         initialScrollTop={props.initialScrollTop}
         arriving={props.arriving}
         axis={props.docked ? 'y' : 'x'}
@@ -321,6 +356,7 @@ export function Tray(props: TrayProps): React.ReactElement {
         reference={reference}
         referenceVisible={props.referenceOpen}
         lenses={lenses}
+        onInteract={props.onInteract}
       >
         {grid}
         {selectionBar}
@@ -334,6 +370,7 @@ export function Tray(props: TrayProps): React.ReactElement {
     <aside
       ref={props.rootRef}
       aria-label="Pieces"
+      onPointerDown={() => props.onInteract?.()}
       className={`relative flex h-full shrink-0 flex-col border-[var(--edge-hair)] bg-[var(--mat-raised)] ${
         props.side === 'left' ? 'border-r' : 'border-l'
       }`}
@@ -343,7 +380,14 @@ export function Tray(props: TrayProps): React.ReactElement {
           : { width: props.width, paddingRight: 'env(safe-area-inset-right)' }
       }
     >
-      <ResizeEdge width={props.width} side={props.side} onWidth={props.onWidth} />
+      <ResizeEdge
+        width={props.width}
+        side={props.side}
+        onWidth={(w) => {
+          props.onInteract?.();
+          props.onWidth(w);
+        }}
+      />
       {/* The comp's order (tray-ipad): the title row and what it opens, the
           pinned well, then the lenses over the grid they filter. */}
       <div className="shrink-0 px-[12px] pb-[12px] pt-[16px]">{title}</div>
@@ -355,6 +399,8 @@ export function Tray(props: TrayProps): React.ReactElement {
     </aside>
   );
 }
+
+const RESIZE_STEP_PX = 16;
 
 /** The dock's inner edge. §06: "resizable by dragging its inner edge." */
 function ResizeEdge({
@@ -371,16 +417,25 @@ function ResizeEdge({
   return (
     <div
       role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
       aria-label="Resize the piece tray"
       aria-valuenow={width}
       aria-valuemin={TRAY_MIN_WIDTH}
       aria-valuemax={TRAY_MAX_WIDTH}
-      // Wider than it looks: a 1px hairline is a 1px target, and §13 puts the
-      // floor at 44pt for everything.
-      className={`absolute top-0 z-10 h-full w-[20px] cursor-col-resize ${
-        side === 'left' ? 'right-[-10px]' : 'left-[-10px]'
+      // Full `--touch-min` hit area (44pt standard, 60pt in Comfort mode)
+      // centred on the hairline, with a visible bar in `--handle-bar` (4.9:1 on #FFFFFF).
+      className={`absolute top-0 z-10 flex h-full min-w-[var(--touch-min)] cursor-col-resize items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[var(--accent)] ${
+        side === 'left' ? '-right-[calc(var(--touch-min)/2)]' : '-left-[calc(var(--touch-min)/2)]'
       }`}
       style={{ touchAction: 'none' }}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? RESIZE_STEP_PX : -RESIZE_STEP_PX;
+        const next = width + (side === 'left' ? delta : -delta);
+        onWidth(Math.min(TRAY_MAX_WIDTH, Math.max(TRAY_MIN_WIDTH, next)));
+      }}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         origin.current = { x: event.clientX, width };
@@ -399,6 +454,8 @@ function ResizeEdge({
       onPointerCancel={() => {
         origin.current = null;
       }}
-    />
+    >
+      <span aria-hidden className="h-[40px] w-[4px] rounded-full bg-[var(--handle-bar)]" />
+    </div>
   );
 }

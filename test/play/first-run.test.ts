@@ -47,13 +47,24 @@ describe('the tray reveal', () => {
     expect(firstRunTick(s, input({ placed: 4 })).beat).toBe('tray-reveal');
   });
 
-  // The tray must not un-reveal. Once it is on screen, taking it away would
-  // be a worse tutorial than never showing it.
-  it('is latched — a later beat never takes the tray back', () => {
+  // Review #3: tray-reveal stays visible until the player interacts with the
+  // tray or places piece #5, fixing the 1-second vanish bug.
+  it('holds tray-reveal until tray interaction or piece #5', () => {
     let s = firstRunStart();
     let out = firstRunTick(s, input({ placed: 4 }));
+    expect(out.beat).toBe('tray-reveal');
     s = out.state;
-    out = firstRunTick(s, input({ placed: 5 }));
+
+    // Subsequent tick at placed=4 with no tray interaction keeps tray-reveal.
+    out = firstRunTick(s, input({ placed: 4, msSinceLastPlacement: 5_000 }));
+    expect(out.beat).toBe('tray-reveal');
+
+    // Interacting with the tray clears the prompt even at placed=4.
+    out = firstRunTick(s, input({ placed: 4, trayInteracted: true }));
+    expect(out.beat).toBe('playing');
+
+    // Placing piece #5 also clears tray-reveal even without tray interaction.
+    out = firstRunTick(s, input({ placed: 5, trayInteracted: false }));
     expect(out.beat).not.toBe('cold-open');
     expect(out.beat).toBe('playing');
   });

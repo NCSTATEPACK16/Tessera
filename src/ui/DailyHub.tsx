@@ -23,7 +23,7 @@ import { MonthCalendar } from './MonthCalendar';
 import { ProgressRing } from './ProgressRing';
 import { StreakFlame, streakMessage } from './StreakFlame';
 import type { StreakTone } from './StreakFlame';
-import { Button, Icon } from './kit';
+import { Badge, Button, Icon } from './kit';
 
 export interface DailyHubProps {
   daily: DailyPuzzle;
@@ -31,10 +31,15 @@ export interface DailyHubProps {
   dateLabel: string;
   monthLabel: string;
   streak: number;
+  /** Previous consecutive streak length when broken, so copy never prints "0 day streak". */
+  previousStreak?: number;
   freezes: number;
   tone: StreakTone;
   pips: readonly DayCell[];
   grid: MonthGrid;
+  onPrevMonth?: () => void;
+  onNextMonth?: () => void;
+  canNextMonth?: boolean;
   /** Non-null when today's daily is saved and unfinished. */
   progress: { placed: number; total: number } | null;
   /** The saved board thumbnail for an in-progress daily. */
@@ -94,10 +99,14 @@ export function DailyHub({
   dateLabel,
   monthLabel,
   streak,
+  previousStreak,
   freezes,
   tone,
   pips,
   grid,
+  onPrevMonth,
+  onNextMonth,
+  canNextMonth,
   progress,
   progressThumbnail,
   doneToday,
@@ -110,25 +119,25 @@ export function DailyHub({
   const cta = doneToday ? 'Play it again' : progress ? 'Continue today’s' : 'Start today’s';
 
   return (
-    <div className="flex flex-col gap-5 p-5">
+    <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-5 p-5 [animation:screen-in_var(--duration-slow)_var(--ease-standard)]">
       <div className="flex items-center gap-3">
         <Button variant="ghost" aria-label="Back" onClick={onBack}>
           <Icon.Back />
         </Button>
-        <div className="font-display text-5 text-[var(--ink-primary)]">Daily</div>
+        <h1 className="m-0 font-display text-5 font-normal text-[var(--ink-primary)]">Daily</h1>
       </div>
 
-      <div className="flex flex-wrap gap-4">
-        {/* Today's card */}
-        <div className="flex min-w-[240px] flex-[1.3] flex-col gap-2">
-          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-void)]">
+      <div className="grid gap-5 md:grid-cols-[1.25fr_1fr]">
+        {/* Today's archival card */}
+        <section className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-4 shadow-[var(--shadow-card)]">
+          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--board-void)]">
             {progressThumbnail ? (
               <ProgressThumbnail blob={progressThumbnail} />
             ) : (
               <DailyPreview photoId={daily.photoId} />
             )}
             {progress && (
-              <div className="absolute right-2 top-2">
+              <div className="absolute right-2 top-2 rounded-full bg-[var(--mat-raised)] p-1 shadow-[var(--shadow-card)]">
                 <ProgressRing
                   completion={progress.total === 0 ? 0 : progress.placed / progress.total}
                   size={32}
@@ -136,48 +145,66 @@ export function DailyHub({
               </div>
             )}
             {doneToday && (
-              <div className="absolute right-2 top-2 rounded-[var(--radius-sm)] bg-[var(--accent)] px-2 py-1 text-1 text-[var(--mat-void)]">
-                ✓ Done today
+              <div className="absolute right-2 top-2">
+                <Badge label="Done today" tone="success" icon={<Icon.Check size={12} />} />
               </div>
             )}
           </div>
-          <div className="text-2 text-[var(--ink-primary)]">
-            {dateLabel} · {photoName}
+          <div className="flex flex-col gap-1">
+            <div className="font-display text-4 text-[var(--ink-primary)]">
+              {photoName}
+            </div>
+            <div className="meta text-[var(--ink-secondary)]">
+              {dateLabel}
+              {progress
+                ? ` · ${progress.placed} / ${progress.total} placed`
+                : ` · ${daily.targetCount} pieces`}
+            </div>
           </div>
-          <div className="meta text-[var(--ink-muted)]">
-            {progress
-              ? `${progress.placed} / ${progress.total} placed`
-              : `${daily.targetCount} pieces`}
-          </div>
-        </div>
-
-        {/* Streak */}
-        <div className="flex min-w-[240px] flex-1 flex-col justify-between gap-3">
-          <StreakFlame streak={streak} freezes={freezes} tone={tone} pips={pips} />
-          <div className="text-2 text-[var(--ink-muted)]">
-            {streakMessage(tone, streak, canRepair)}
-          </div>
-          {canRepair && (
-            <button
-              type="button"
-              aria-label="Repair streak"
-              onClick={onRepair}
-              className="touch-target self-start rounded-[var(--radius-md)] border border-[var(--accent)] px-3 text-2 text-[var(--accent)]"
-            >
-              Repair streak
-            </button>
-          )}
           <Button
             variant="primary"
+            size="lg"
             aria-label={cta}
             onClick={onStart}
+            className="mt-1 w-full"
           >
             {cta}
           </Button>
-        </div>
+        </section>
+
+        {/* Daily record summary card */}
+        <section className="flex min-w-0 flex-col justify-between gap-4 rounded-[var(--radius-lg)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-5 shadow-[var(--shadow-card)]">
+          <StreakFlame
+            streak={streak}
+            {...(previousStreak !== undefined ? { previousStreak } : {})}
+            freezes={freezes}
+            tone={tone}
+            pips={pips}
+          />
+          <p className="m-0 text-2 text-[var(--ink-secondary)]">
+            {streakMessage(tone, streak, canRepair, previousStreak)}
+          </p>
+          {canRepair && (
+            <Button
+              variant="outline"
+              aria-label="Repair streak"
+              onClick={onRepair}
+              className="self-start border-[var(--accent)] text-[var(--accent)]"
+            >
+              Repair streak
+            </Button>
+          )}
+        </section>
       </div>
 
-      <MonthCalendar grid={grid} label={monthLabel} />
+      {/* Calendar-first monthly record */}
+      <MonthCalendar
+        grid={grid}
+        label={monthLabel}
+        {...(onPrevMonth !== undefined ? { onPrevMonth } : {})}
+        {...(onNextMonth !== undefined ? { onNextMonth } : {})}
+        {...(canNextMonth !== undefined ? { canNextMonth } : {})}
+      />
     </div>
   );
 }

@@ -24,7 +24,7 @@ export function SelectionBar({
   onCancel,
 }: SelectionBarProps): React.ReactElement {
   return (
-    <div className="flex shrink-0 items-center gap-[8px] px-[12px] py-[8px]">
+    <div className="flex shrink-0 flex-wrap items-center gap-[8px] border-t border-[var(--edge-hair)] bg-[var(--mat-raised)] px-[12px] py-[8px]">
       {/* The count lives here, once, rather than inside a button label. */}
       <span className="meta flex-1 text-[var(--ink-muted)]">{count} selected</span>
       <Button variant="outline" disabled={count < 1} onClick={onPin}>
