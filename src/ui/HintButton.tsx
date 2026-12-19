@@ -39,6 +39,7 @@ export function HintButton({
   corner = 'right',
 }: HintButtonProps): React.ReactElement {
   const downAt = useRef<number | null>(null);
+  const firedByPointer = useRef(false);
 
   return (
     <button
@@ -52,12 +53,14 @@ export function HintButton({
       // this button's — `PlaySession.useHint` and the renderer's decay timers
       // own that, not a disabled state here.
       onPointerDown={() => {
+        firedByPointer.current = false;
         downAt.current = performance.now();
       }}
       onPointerUp={() => {
         const startedAt = downAt.current;
         downAt.current = null;
         if (startedAt === null) return;
+        firedByPointer.current = true;
         onFire(tierForHoldMs(performance.now() - startedAt));
       }}
       onPointerLeave={() => {
@@ -65,6 +68,20 @@ export function HintButton({
         // hold happened to reach — the same "no accidental commit" posture
         // every other press-based gesture in this app takes.
         downAt.current = null;
+      }}
+      onClick={() => {
+        // Pointer taps already fired via `onPointerUp` with hold-tier timing.
+        // Switch Control / screen readers / synthetic clicks land here directly.
+        if (firedByPointer.current) {
+          firedByPointer.current = false;
+          return;
+        }
+        onFire(1);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        onFire(1);
       }}
       style={{
         position: 'absolute',
@@ -80,7 +97,7 @@ export function HintButton({
         // with it.
         bottom: 'max(calc(var(--sheet-clearance, 0px) + 16px), env(safe-area-inset-bottom))',
       }}
-      className={`pointer-events-auto z-10 flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--edge-hair)] bg-[color-mix(in_srgb,var(--mat-raised)_82%,transparent)] text-[var(--ink-primary)] backdrop-blur-[12px] disabled:opacity-40 ${count === 0 ? 'opacity-60' : ''}`}
+      className="touch-target pointer-events-auto z-10 flex h-[max(52px,var(--touch-min))] w-[max(52px,var(--touch-min))] items-center justify-center rounded-[var(--radius-pill)] border border-[var(--edge-hair-light)] bg-[var(--mat-raised)] text-[var(--ink-primary)] shadow-[var(--shadow-raise)] transition-colors hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:border-[var(--edge-hair)] disabled:bg-[var(--mat-deep)] disabled:text-[var(--ink-muted)] disabled:shadow-none"
     >
       <Icon.Lightbulb size={22} />
       {count !== null && (
@@ -90,7 +107,9 @@ export function HintButton({
           key={count}
           data-hint-badge
           aria-hidden
-          className="absolute -right-[2px] -top-[2px] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] px-[4px] font-data text-1 tabular-nums text-[var(--mat-void)]"
+          className={`absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-[var(--radius-pill)] px-[4px] font-data text-1 tabular-nums text-[var(--ink-on-accent)] ${
+            count === 0 ? 'bg-[var(--ink-secondary)]' : 'bg-[var(--accent)]'
+          }`}
           style={{ animation: 'badge-bump var(--duration-base) var(--ease-standard)' }}
         >
           {count}

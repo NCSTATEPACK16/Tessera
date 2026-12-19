@@ -30,7 +30,7 @@ export function TabBar({ active, onSelect, todayBadge }: TabBarProps): React.Rea
   return (
     <nav
       aria-label="Tabs"
-      className="flex shrink-0 justify-around border-t border-[var(--edge-hair)] bg-[var(--mat-raised)] pb-[env(safe-area-inset-bottom)] md:fixed md:bottom-[max(16px,env(safe-area-inset-bottom))] md:left-1/2 md:z-40 md:-translate-x-1/2 md:justify-center md:gap-1 md:rounded-full md:border md:p-1 md:shadow-[var(--shadow-raise)]"
+      className="flex shrink-0 justify-around border-t border-[var(--edge-hair)] bg-[var(--mat-raised)] pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-card)] md:fixed md:bottom-[max(16px,env(safe-area-inset-bottom))] md:left-1/2 md:z-40 md:-translate-x-1/2 md:justify-center md:gap-1 md:rounded-[var(--radius-pill)] md:border md:border-[var(--edge-hair)] md:p-1 md:shadow-[var(--shadow-raise)]"
     >
       {TABS.map((tab) => {
         const selected = tab === active;
@@ -44,10 +44,10 @@ export function TabBar({ active, onSelect, todayBadge }: TabBarProps): React.Rea
             aria-describedby={tab === 'today' && todayBadge ? 'today-badge' : undefined}
             aria-current={selected ? 'page' : undefined}
             onClick={() => onSelect(tab)}
-            className={`relative flex min-h-[49px] min-w-[var(--touch-min)] flex-1 flex-col items-center justify-center gap-0.5 text-1 md:flex-none md:flex-row md:gap-2 md:rounded-full md:px-4 md:text-2 ${
+            className={`relative flex min-h-[49px] min-w-[var(--touch-min)] flex-1 flex-col items-center justify-center gap-0.5 text-1 transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)] md:flex-none md:flex-row md:gap-2 md:rounded-[var(--radius-pill)] md:px-4 md:text-2 ${
               selected
                 ? 'text-[var(--ink-primary)] md:bg-[var(--accent-dim)]'
-                : 'text-[var(--ink-muted)]'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
             }`}
           >
             <span className={selected ? 'text-[var(--accent)]' : undefined}>{ICONS[tab]()}</span>

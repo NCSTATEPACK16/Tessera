@@ -37,7 +37,7 @@ test.describe('the top bar', () => {
       document.documentElement.style.fontSize = '32px';
     });
     const viewport = page.viewportSize()!;
-    for (const name of ['Fit', 'Pause']) {
+    for (const name of ['Fit board', 'Pause']) {
       const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
@@ -66,7 +66,7 @@ test.describe('the board, framed above the sheet', () => {
       expect(frame.bottom).toBeLessThanOrEqual(sheet.y + 1);
     };
     await check();
-    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    await page.getByRole('button', { name: 'Fit board', exact: true }).click();
     await page.waitForTimeout(100);
     await check();
   });
@@ -180,24 +180,30 @@ test.describe('the tray header and lenses', () => {
     await expect(page.getByLabel('Reference photo thumbnail')).toBeVisible();
   });
 
-  test('lenses are 36px pills with mono counts and a ringed active state', { tag: '@phone' }, async ({
+  test('lenses are 44px pills with mono counts and a distinct active state', { tag: '@phone' }, async ({
     page,
   }) => {
     const board = await BoardPage.open(page, { pieceCount: 50, mode: 'Zen' });
     const all = board.tray.getByRole('button', { name: /^All/ });
+    const edges = board.tray.getByRole('button', { name: /^Edges/ });
     const box = (await all.boundingBox())!;
-    expect(Math.abs(box.height - 36)).toBeLessThanOrEqual(1);
+    expect(box.height).toBeGreaterThanOrEqual(44);
     const family = await monoFamily(page);
     expect(
       await all.locator('span').last().evaluate((el) => getComputedStyle(el).fontFamily),
     ).toBe(family);
 
     await expect(all).toHaveAttribute('aria-pressed', 'true');
-    const marked = await all.evaluate((el) => {
+    const activeStyle = await all.evaluate((el) => {
       const style = getComputedStyle(el);
-      return style.boxShadow !== 'none' || style.outlineStyle !== 'none';
+      return { border: style.borderTopColor, bg: style.backgroundColor };
     });
-    expect(marked).toBe(true);
+    const inactiveStyle = await edges.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { border: style.borderTopColor, bg: style.backgroundColor };
+    });
+    expect(activeStyle.border).not.toBe(inactiveStyle.border);
+    expect(activeStyle.bg).not.toBe(inactiveStyle.bg);
   });
 
   test('the dock wraps the lens row instead of scrolling it', async ({ page }) => {

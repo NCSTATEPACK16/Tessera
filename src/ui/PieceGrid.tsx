@@ -40,6 +40,8 @@ export interface PieceGridProps {
   isOnMat: (id: PieceId) => boolean;
   onChipPointerDown: (pieceId: PieceId, event: React.PointerEvent) => void;
   onLocate: (pieceId: PieceId) => void;
+  /** Keyboard pull-out for a tray chip (Enter / Space, Review #8). */
+  onKeyboardPullOut?: ((pieceId: PieceId) => void) | undefined;
   /** The tray is in select mode (§06): a tap toggles instead of locating. */
   selecting?: boolean;
   /** 1-based selection order for a piece, or 0. */
@@ -65,6 +67,7 @@ export function PieceGrid({
   isOnMat,
   onChipPointerDown,
   onLocate,
+  onKeyboardPullOut,
   selecting,
   badgeOf,
   onChipClick,
@@ -170,8 +173,8 @@ export function PieceGrid({
       data-axis={axis}
       className={
         horizontal
-          ? 'min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-contain px-[12px]'
-          : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-[12px]'
+          ? 'min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-contain bg-[var(--mat-felt)] px-[12px] pt-[8px]'
+          : 'min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[var(--mat-felt)] px-[12px] pt-[8px]'
       }
     >
       {ids.length === 0 ? (
@@ -196,6 +199,7 @@ export function PieceGrid({
                 onMat={isOnMat(id)}
                 onPointerDown={onChipPointerDown}
                 onActivate={activate}
+                onKeyboardPullOut={onKeyboardPullOut}
                 badge={badgeOf ? badgeOf(id) : 0}
                 selecting={selecting ?? false}
                 arriving={id === arriving}

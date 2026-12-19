@@ -43,7 +43,7 @@ test('first visit: Start, an invitation instead of a rail, and nothing scolds', 
   await expect(page.getByText('Any photo works. Start with one you like looking at.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New puzzle' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Continue your puzzle/ })).toHaveCount(0);
-  await expect(page.getByText('Start one today')).toBeVisible();
+  await expect(page.getByText('Start your daily record')).toBeVisible();
   await expect(page.getByText('Finished puzzles hang here.')).toBeVisible();
 });
 
@@ -153,7 +153,7 @@ test('the derived accent tokens follow the daily’s accent, not the root’s', 
     };
   });
   // A daily accent that happened to equal the fallback would prove nothing.
-  expect(accent.toLowerCase()).not.toBe('#6fa8ff');
+  expect(accent.toLowerCase()).not.toBe('#b84a2e');
   expect(dim).toContain(accent);
   expect(glow).toContain(accent);
 });

@@ -22,6 +22,8 @@ export interface CardMeta {
   cleanRun: boolean;
   /** null for an uploaded photo — there is nothing to credit. */
   attribution: string | null;
+  /** The finish date as the player reads it (`"Dec 19, 2026"`), first in the data row. */
+  dateLabel?: string;
 }
 
 export interface CardRect {
@@ -49,6 +51,8 @@ export interface CardLayout {
   stats: CardTextBox[];
   badge: CardRect | null;
   attribution: CardTextBox | null;
+  /** The quiet `Tessera` mark, right-aligned on the title's baseline row. */
+  colophon: CardTextBox;
 }
 
 // §13 spacing scale.
@@ -61,11 +65,23 @@ const TYPE_TITLE = 40; // --text-6, the display serif — earns its keep here on
 const TYPE_STAT = 16; // --text-3, the data mono.
 const TYPE_ATTRIBUTION = 12; // --text-1, --ink-muted.
 
-// A mono glyph advances ~0.6em; the data row is IBM Plex Mono, so this predicts
+// A mono glyph advances ~0.6em; the data row is Atkinson Hyperlegible Mono, so this predicts
 // its drawn width closely enough to keep the boxes honest without measuring.
 const MONO_ADVANCE = 0.6;
 // Line box for a top-baseline draw: enough to clear descenders at any size.
 const lineHeight = (size: number): number => Math.round(size * 1.3);
+
+/**
+ * The finish date as the card prints it — `"Dec 19, 2026"` in the player's
+ * locale. Display only: day keys still come from `localDateKey`.
+ */
+export function cardDateLabel(completedAtMs: number): string {
+  return new Date(completedAtMs).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
 
 /** `"18:42"`, growing to `"1:04:11"` past an hour. Floors — a card must never
  * claim a time not reached. */
@@ -106,7 +122,12 @@ export function layoutCard(photoAspect: number, meta: CardMeta, targetWidth: num
 
   // The data row, in order (§11 wireframe 05): time, count, mode. Laid left to
   // right on one line, separated by a fixed gap.
-  const statTexts = [formatElapsed(meta.elapsedMs), `${meta.pieceCount} pieces`, meta.mode];
+  const statTexts = [
+    ...(meta.dateLabel ? [meta.dateLabel] : []),
+    formatElapsed(meta.elapsedMs),
+    `${meta.pieceCount} pieces`,
+    meta.mode,
+  ];
   const stats: CardTextBox[] = [];
   let statX = pad;
   for (const text of statTexts) {
@@ -138,5 +159,19 @@ export function layoutCard(photoAspect: number, meta: CardMeta, targetWidth: num
   if (attribution) cursorY = attribution.y + attribution.h;
 
   const height = cursorY + pad;
-  return { width, height, photo, title, stats, badge, attribution };
+
+  // The colophon sits at the title row's right edge, bottom-aligned with it,
+  // in the stat size — present, never competing with the title.
+  const colophonText = 'Tessera';
+  const colophonW = Math.ceil(colophonText.length * TYPE_STAT * MONO_ADVANCE);
+  const colophon: CardTextBox = {
+    x: width - pad - colophonW,
+    y: title.y + title.h - lineHeight(TYPE_STAT),
+    w: colophonW,
+    h: lineHeight(TYPE_STAT),
+    text: colophonText,
+    size: TYPE_STAT,
+  };
+
+  return { width, height, photo, title, stats, badge, attribution, colophon };
 }

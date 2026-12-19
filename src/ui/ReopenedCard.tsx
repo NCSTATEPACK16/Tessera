@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 import type { CompletionRecord } from '@/persist/completions';
 import { curatedPhotoById } from '@/play/curated';
 import { composeCard } from '@/render/card';
-import type { CardMeta } from '@/play/card';
+import { cardDateLabel, type CardMeta } from '@/play/card';
 import { AccentContext, accentScope } from './accent-scope';
 import { CompletionCard } from './CompletionCard';
 
@@ -25,6 +25,7 @@ export function cardMetaOf(entry: CompletionRecord): CardMeta {
     mode: entry.mode,
     cleanRun: entry.cleanRun,
     attribution: entry.attribution,
+    dateLabel: cardDateLabel(entry.completedAt),
   };
 }
 
@@ -72,12 +73,14 @@ export function ReopenedCard({
   // Portalled to `body`, fixed over the whole window: the tab bar is hidden on
   // the card (v2 §3), and no animating ancestor's transform can re-anchor it.
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-[var(--mat-void)]" {...accentScope(accent)}>
+    <div {...accentScope(accent)}>
       <CompletionCard
         meta={cardMetaOf(entry)}
         cardBlob={cardBlob}
         canGoHarder={false}
         nextCount={null}
+        reopened
+        completedAt={entry.completedAt}
         onAgainHarder={onClose}
         onDone={onClose}
         onNewPuzzle={onClose}

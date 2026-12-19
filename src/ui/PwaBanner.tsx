@@ -19,6 +19,7 @@ import { create } from 'zustand';
 import { listCompletions } from '@/persist/completions';
 import { listLibrary } from '@/persist/library';
 import { lastActivityAt, shouldOfferInstall, shouldWarnIdle } from '@/play/pwa';
+import { Button } from './kit';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -110,13 +111,9 @@ export function PwaBanner(): React.ReactElement | null {
     return (
       <Banner>
         <span>New content available.</span>
-        <button
-          type="button"
-          className="touch-target rounded-[var(--radius-sm)] bg-[var(--accent)] px-3 text-[var(--mat-void)]"
-          onClick={update}
-        >
+        <Button variant="primary" onClick={update}>
           Reload
-        </button>
+        </Button>
         <DismissButton onClick={dismissRefresh} />
       </Banner>
     );
@@ -137,17 +134,16 @@ export function PwaBanner(): React.ReactElement | null {
         {deferredPrompt ? (
           <>
             <span>Install Tessera for a full-screen, offline-ready app.</span>
-            <button
-              type="button"
+            <Button
+              variant="primary"
               aria-label="Install Tessera"
-              className="touch-target rounded-[var(--radius-sm)] bg-[var(--accent)] px-3 text-[var(--mat-void)]"
               onClick={() => {
                 void deferredPrompt.prompt();
                 void deferredPrompt.userChoice.then(() => setDeferredPrompt(null));
               }}
             >
               Install
-            </button>
+            </Button>
           </>
         ) : (
           <span>Add Tessera to your Home Screen: tap Share, then "Add to Home Screen".</span>
@@ -179,7 +175,7 @@ function Banner({ children }: { children: React.ReactNode }): React.ReactElement
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-2 text-2 text-[var(--ink-primary)] [&>span]:min-w-[12rem] [&>span]:flex-1"
+      className="flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-3 text-2 text-[var(--ink-primary)] shadow-[var(--shadow-card)] [&>span]:min-w-[12rem] [&>span]:flex-1"
     >
       {children}
     </div>
@@ -198,7 +194,7 @@ function DismissButton({
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
-      className="touch-target rounded-[var(--radius-sm)] px-2 text-[var(--ink-muted)]"
+      className="touch-target flex min-h-[var(--touch-min)] min-w-[var(--touch-min)] items-center justify-center rounded-[var(--radius-pill)] px-2 text-[var(--ink-muted)] transition-colors hover:bg-[var(--mat-deep)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
     >
       ✕
     </button>

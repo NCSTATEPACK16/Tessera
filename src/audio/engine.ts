@@ -68,6 +68,8 @@ export class AudioEngine {
 
   private readonly ladder: PitchLadder;
   private sequence = 0;
+  /** Settings' Sound switch: silences the master bus, never the model. */
+  private muted = false;
 
   constructor(private readonly options: AudioEngineOptions = {}) {
     this.ladder = new PitchLadder({ enabled: !options.zen });
@@ -109,6 +111,7 @@ export class AudioEngine {
     this.sfx.connect(this.master);
     this.ambient.connect(this.master);
     this.master.connect(context.destination);
+    this.master.gain.value = this.muted ? 0 : 1;
     this.ambient.gain.value = this.options.zen ? 0.5 : 0;
 
     this.bank = synthesiseBank(context.sampleRate);
@@ -119,6 +122,15 @@ export class AudioEngine {
     };
 
     if (context.state === 'suspended') await context.resume();
+  }
+
+  /**
+   * Sound off is a gain of zero on the master bus, so the ladder, ducking and
+   * every timing decision run exactly as they would with sound on.
+   */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.master) this.master.gain.value = muted ? 0 : 1;
   }
 
   /** Expire the ladder after eight idle seconds. Called from the frame loop. */

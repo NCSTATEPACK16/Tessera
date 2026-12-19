@@ -41,24 +41,20 @@ export interface LensChipsProps {
 }
 
 /**
- * A 36px pill whose hit area is still the touch floor: the pseudo-element
- * extends it vertically to `--touch-min` (44pt, 60 in comfort mode), and a
- * wrapped row's gap is exactly that difference, so two rows' targets meet
- * rather than overlap.
+ * Pill tokens (Alabaster Lightbox rebuild, Review #9): always clears
+ * `--touch-min` (44pt standard, 60pt in Comfort mode) with zero opacity-dimmed
+ * text — muted labels use `--ink-muted` (6.05–6.75:1 AA+).
  */
-const PILL = [
-  // `min-h-0!`: the global `button` floor would otherwise make every pill 44px.
-  'relative flex h-[36px] min-h-0! shrink-0 items-center gap-[6px] rounded-full px-3 transition-colors',
-  "after:absolute after:inset-x-0 after:inset-y-[calc((36px-var(--touch-min))/2)] after:content-['']",
-].join(' ');
-const ACTIVE =
-  'bg-[color-mix(in_srgb,var(--color-accent-tray)_22%,transparent)] ring-1 ring-[var(--accent)] text-[var(--ink-primary)]';
-const INACTIVE = 'bg-[var(--mat-felt)] text-[var(--ink-muted)]';
+const PILL =
+  'touch-target relative flex min-h-[var(--touch-min)] shrink-0 items-center gap-[6px] rounded-[var(--radius-pill)] border px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
+const ACTIVE = 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink-primary)]';
+const INACTIVE = 'border-[var(--edge-hair)] bg-[var(--mat-felt)] text-[var(--ink-secondary)] hover:border-[var(--edge-hair-light)]';
+const DISABLED = 'cursor-not-allowed border-dashed border-[var(--edge-hair)] bg-[var(--mat-deep)] text-[var(--ink-muted)]';
 
 function rowClass(wrap: boolean): string {
   return wrap
-    ? 'flex flex-wrap gap-x-[8px] gap-y-[calc(var(--touch-min)-36px)]'
-    : '-mx-[12px] flex gap-[8px] overflow-x-auto px-[12px] py-[calc((var(--touch-min)-36px)/2)] [scrollbar-width:none]';
+    ? 'flex flex-wrap gap-[8px]'
+    : '-mx-[12px] flex gap-[8px] overflow-x-auto px-[12px] [scrollbar-width:none]';
 }
 
 export function LensChips({
@@ -96,15 +92,12 @@ export function LensChips({
                   ? undefined
                   : 'Zoom past 1.5× and this shows the pieces that belong in view'
               }
-              className={[
-                PILL,
-                'text-2',
-                active ? ACTIVE : INACTIVE,
-                enabled ? '' : 'cursor-not-allowed opacity-40',
-              ].join(' ')}
+              className={[PILL, 'text-2', !enabled ? DISABLED : active ? ACTIVE : INACTIVE].join(
+                ' ',
+              )}
             >
               {LABEL[entry]}
-              <span className="font-data text-1 tabular-nums opacity-70">
+              <span className="font-data text-1 tabular-nums text-[var(--ink-muted)]">
                 {meta?.count ?? 0}
               </span>
             </button>
@@ -124,14 +117,14 @@ export function LensChips({
             >
               <span
                 aria-hidden
-                className="h-[14px] w-[14px] rounded-[4px] border border-[var(--edge-hair)]"
+                className="h-[14px] w-[14px] rounded-[4px] border border-[var(--edge-hair-light)]"
                 style={{ background: bin.swatch }}
               />
               {/* The numeral, always. Never the swatch on its own (§06). */}
-              <span className="font-data tabular-nums">
+              <span className="font-data tabular-nums text-[var(--ink-primary)]">
                 {bin.mixed ? 'Mixed' : bin.numeral}
               </span>
-              <span className="font-data tabular-nums opacity-70">
+              <span className="font-data tabular-nums text-[var(--ink-muted)]">
                 {binCount(bin.index)}
               </span>
             </button>

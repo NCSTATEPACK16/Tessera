@@ -7,8 +7,56 @@
  */
 
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
-import { BoardPage } from './board-page';
+import { expect, test, type Page } from '@playwright/test';
+import { BoardPage, chooseFirstCuratedPhoto, reachPicker } from './board-page';
+
+async function horizontalOverflowIssues(page: Page, rootSelector?: string): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const root = sel ? document.querySelector(sel) : document.documentElement;
+    if (!root) return [`<root not found: ${sel}>`];
+    const bad: string[] = [];
+    if (root.scrollWidth > root.clientWidth + 1) {
+      bad.push(`root(${root.tagName}): ${root.scrollWidth} > ${root.clientWidth}`);
+    }
+    const rootRect = root.getBoundingClientRect();
+    const isScrollableX = (el: Element): boolean => {
+      const ox = getComputedStyle(el).overflowX;
+      return ox === 'auto' || ox === 'scroll';
+    };
+    const insideScrollableX = (el: Element): boolean => {
+      let cur = el.parentElement;
+      while (cur && cur !== root) {
+        if (isScrollableX(cur)) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+
+    for (const el of root.querySelectorAll('*')) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      // The aria-live announcer is visually hidden by clipping, on purpose.
+      if (el.closest('.sr-only')) continue;
+      if (isScrollableX(el) || insideScrollableX(el)) continue;
+      const cls = el.className?.toString() || el.tagName;
+      if (el.scrollWidth > el.clientWidth + 1) {
+        const overflow = getComputedStyle(el).overflowX;
+        if (overflow !== 'visible' || el.matches('button, [role="button"], input, select, textarea, h1, h2, h3, label')) {
+          bad.push(`scrollWidth(${el.tagName}.${cls.slice(0, 40)}): ${el.scrollWidth} > ${el.clientWidth}`);
+        }
+      }
+      if (
+        el.matches('button, [role="button"], a[href], input, select, textarea') &&
+        rootRect.width > 0 &&
+        (rect.right > rootRect.right + 1 || rect.left < rootRect.left - 1)
+      ) {
+        const label = el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || el.tagName;
+        bad.push(`clippedControl(${label}): [${rect.left.toFixed(1)}, ${rect.right.toFixed(1)}] outside [${rootRect.left.toFixed(1)}, ${rootRect.right.toFixed(1)}]`);
+      }
+    }
+    return bad;
+  }, rootSelector);
+}
 
 test('the text tokens actually scale with the root font size', async ({ page }) => {
   const board = await BoardPage.open(page);
@@ -31,11 +79,66 @@ test('the text tokens actually scale with the root font size', async ({ page }) 
     return size;
   });
 
-  // 1rem at a 32px root is 32px — double the 16px it would be at the default
-  // root, proving the token is relative, not a fixed pixel value like `at16`
-  // (still expressed in rem in the stylesheet) would otherwise stay.
-  expect(at16.trim()).toBe('1rem');
-  expect(fontSizeAt200).toBeCloseTo(32, 0);
+  // 1.0625rem (17px) at a 32px root is 34px — double the 17px it would be at
+  // the default root, proving the token is relative, not a fixed pixel value.
+  expect(at16.trim()).toBe('1.0625rem');
+  expect(fontSizeAt200).toBeCloseTo(34, 0);
+});
+
+test('nothing clips or overflows horizontally at 200% text zoom on Today', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'load' });
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.deleteDatabase('tessera');
+        request.onsuccess = () => resolve();
+        request.onerror = () => resolve();
+        request.onblocked = () => resolve();
+      }),
+  );
+  await page.reload({ waitUntil: 'load' });
+  await reachPicker(page);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Today’s puzzle' })).toBeVisible();
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+
+  expect(await horizontalOverflowIssues(page)).toEqual([]);
+});
+
+test('nothing clips or overflows horizontally at 200% text zoom on Setup', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'load' });
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.deleteDatabase('tessera');
+        request.onsuccess = () => resolve();
+        request.onerror = () => resolve();
+        request.onblocked = () => resolve();
+      }),
+  );
+  await page.reload({ waitUntil: 'load' });
+  await reachPicker(page);
+  await chooseFirstCuratedPhoto(page);
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+
+  expect(await horizontalOverflowIssues(page)).toEqual([]);
+});
+
+test('nothing clips or overflows horizontally at 200% text zoom on Play', async ({ page }) => {
+  const board = await BoardPage.open(page);
+  void board;
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+
+  expect(await horizontalOverflowIssues(page)).toEqual([]);
 });
 
 test('nothing clips at 200% text zoom on the pause sheet', async ({ page }) => {
@@ -46,22 +149,9 @@ test('nothing clips at 200% text zoom on the pause sheet', async ({ page }) => {
     document.documentElement.style.fontSize = '32px';
   });
   await page.getByLabel('Pause').click();
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
 
-  // No element's content runs past its own box — the direct, visible signal
-  // a token-based clip check exists to catch.
-  const overflowing = await page.evaluate(() => {
-    const sheet = document.querySelector('[aria-label="Pause sheet backdrop"]')?.nextElementSibling;
-    if (!sheet) return ['<pause sheet not found>'];
-    const bad: string[] = [];
-    for (const el of sheet.querySelectorAll('*')) {
-      // A few px of tolerance for sub-pixel flex rounding at a non-integer
-      // effective zoom — not the multi-line truncation this check exists to
-      // catch, which reads as tens of px, not two or three.
-      if (el.scrollWidth > el.clientWidth + 4) bad.push(el.className.toString());
-    }
-    return bad;
-  });
-  expect(overflowing).toEqual([]);
+  expect(await horizontalOverflowIssues(page, '[role="dialog"]')).toEqual([]);
 });
 
 test('an axe scan of the paused board finds no target-size or scrollable-content violations at 200%', async ({

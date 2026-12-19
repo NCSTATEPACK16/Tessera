@@ -29,7 +29,7 @@ import type { PhotoChoice } from './PhotoPicker';
 import { PuzzleSetup } from './PuzzleSetup';
 import type { PuzzleSetupResult } from './PuzzleSetup';
 import type { PuzzleConfig } from '@/play/setup';
-import { nextHarderCount } from '@/play/setup';
+import { floorDifficulty, nextHarderCount } from '@/play/setup';
 import type { PuzzleAssists } from '@/play/setup';
 import type { SnapDifficulty } from '@/board/snap';
 import { curatedPhotoById, curatedPhotoUrl, photosByShelf, renderCuratedPhoto } from '@/play/curated';
@@ -38,7 +38,15 @@ import { E2E_PUZZLE_ID, installE2eHook, parseE2eStart } from '@/dev/e2e';
 import { downscaleTarget } from '@/play/photo';
 import { seedFromPuzzleId } from '@/core/rng';
 import { deleteLibraryEntry, listLibrary, saveLibraryEntry } from '@/persist/library';
-import { loadTraySide, saveTraySide } from '@/persist/prefs';
+import {
+  loadComfortMode,
+  loadSoundEnabled,
+  loadTraySide,
+  saveComfortMode,
+  saveSoundEnabled,
+  saveTraySide,
+} from '@/persist/prefs';
+import { prefersReducedMotion } from '@/play/runtime';
 import type { LibraryEntry } from '@/persist/library';
 import { loadPhoto, savePhoto } from '@/persist/photos';
 import { captureThumbnail } from '@/persist/thumbnail';
@@ -50,7 +58,7 @@ import { FIRST_RUN_PIECES, firstRunStart, firstRunTick } from '@/play/first-run'
 import type { FirstRunBeat, FirstRunState } from '@/play/first-run';
 import { FirstRunOverlay } from './FirstRun';
 import { composeCard } from '@/render/card';
-import type { CardMeta } from '@/play/card';
+import { cardDateLabel, type CardMeta } from '@/play/card';
 import { Library } from './Library';
 import { Today } from './Today';
 import { collectionSummary, heroModel, photoIdOf, puzzleTitle, streakModel } from '@/play/today';
@@ -61,7 +69,7 @@ import { PauseSheet } from './PauseSheet';
 import { CompletionCard } from './CompletionCard';
 import { CollectionWall } from './CollectionWall';
 import { dailyFor, dailyPuzzleId, isDailyPuzzleId } from '@/daily/daily';
-import { localDateKey, monthKeyOf } from '@/daily/dates';
+import { addDays, localDateKey, monthKeyOf } from '@/daily/dates';
 import {
   canRepair as canRepairStreak,
   emptyStreak,
@@ -277,6 +285,20 @@ export function App(): React.ReactElement {
   /** The tab screen the player last stood on — where the picker's Back returns. */
   const lastTabScreen = useRef<Screen>('home');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Global Comfort mode (Review #5), hydrated from IndexedDB on boot. */
+  const [comfortMode, setComfortMode] = useState(false);
+  /** Settings' Sound switch, hydrated from IndexedDB on boot. */
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  /** Live OS reduced-motion preference (Review #6). */
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => prefersReducedMotion());
+  /** Polite screen-reader announcer for discrete game/UI events (Review #8). */
+  const [announcement, setAnnouncement] = useState('');
+  /** Which month `DailyHub` is inspecting (0 = current month). */
+  const [calendarMonth, setCalendarMonth] = useState(() => monthKeyOf(localDateKey(new Date())));
+  /** Tracks whether a photo pick originated from the inline Puzzles hub so errors stay in place. */
+  const photoPickOrigin = useRef<'library' | 'setup'>('setup');
+  /** Hookup for 3b's FirstRun tray-reveal latch (Review #3). */
+  const firstRunTrayInteracted = useRef(false);
   /**
    * Read once per mount. A session that survives local midnight keeps
    * yesterday's key until the next load, which is correct: the daily the
@@ -371,10 +393,65 @@ export function App(): React.ReactElement {
   const docked = useMediaQuery(DOCK_QUERY);
   const chrome = useChrome();
 
-  // The dock side is a preference, not session state: read once, and an
-  // unreadable row reads as the default.
+  // The dock side and Comfort mode are preferences, not session state: read
+  // once from IndexedDB, and unreadable rows fall back to safe defaults.
   useEffect(() => {
     void loadTraySide().then((side) => useChrome.getState().setTraySide(side));
+    void loadSoundEnabled().then(setSoundEnabled);
+    void loadComfortMode().then((enabled) => {
+      setComfortMode(enabled);
+      setLiveAssists((prev) => (prev ? { ...prev, comfort: enabled } : prev));
+    });
+  }, []);
+
+  // Live OS `prefers-reduced-motion` listener (Review #6).
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const onChange = (event: MediaQueryListEvent): void => {
+      setReducedMotion(event.matches);
+      runtime.current?.setReducedMotion(event.matches);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const setGlobalComfort = useCallback((enabled: boolean): void => {
+    setComfortMode(enabled);
+    void saveComfortMode(enabled);
+    setAnnouncement(enabled ? 'Comfort mode on.' : 'Comfort mode off.');
+    const active = runtime.current;
+    if (active) {
+      const current = liveAssists ?? playConfig?.assists ?? DEFAULT_PUZZLE_CONFIG.assists;
+      const next: PuzzleAssists = { ...current, comfort: enabled };
+      setLiveAssists(next);
+      if (enabled) setLiveDifficulty('generous');
+      active.setAssists(next);
+    } else if (liveAssists) {
+      setLiveAssists({ ...liveAssists, comfort: enabled });
+    }
+  }, [liveAssists, playConfig?.assists]);
+
+  const markFirstRunTrayInteracted = useCallback((): void => {
+    firstRunTrayInteracted.current = true;
+  }, []);
+
+  const handleKeyboardPullOut = useCallback((pieceId: PieceId): void => {
+    const rt = runtime.current;
+    const activeSession = rt?.session;
+    if (!rt || !activeSession) return;
+    if (activeSession.locationOf(pieceId) !== 'tray') return;
+    const safe = rt.safeWorldRect();
+    const clusterId = activeSession.deploy(pieceId, {
+      x: safe.x + safe.w / 2,
+      y: safe.y + safe.h / 2,
+    });
+    if (clusterId === null) return;
+    rt.tray?.touch(pieceId);
+    rt.tray?.unpin(pieceId);
+    rt.locate(pieceId);
+    setAnnouncement(`Piece ${pieceId} placed on the mat.`);
   }, []);
 
   // Read through a ref so the runtime's callbacks never close over a stale
@@ -574,11 +651,15 @@ export function App(): React.ReactElement {
         total: summary.total,
         msSinceLastPlacement: Date.now() - lastPlacementAt.current,
         skipped: false,
+        trayInteracted: firstRunTrayInteracted.current,
       });
       firstRunModel.current = out.state;
       setFirstRunBeat(out.beat);
       if (out.state.trayRevealed) setTrayRevealed(true);
-      if (out.fireHint) runtime.current?.fireHint(1);
+      if (out.fireHint) {
+        runtime.current?.fireHint(1);
+        setAnnouncement('Hint shown.');
+      }
     };
 
     tick();
@@ -620,13 +701,15 @@ export function App(): React.ReactElement {
 
   // -- the setup flow: picker -> setup (crop folded in) -> playConfig ---------
 
-  const handlePhotoChosen = useCallback(async (choice: PhotoChoice): Promise<void> => {
+  const handlePhotoChosen = useCallback(async (choice: PhotoChoice, origin: 'library' | 'setup' = 'setup'): Promise<void> => {
+    photoPickOrigin.current = origin;
     // Set before any await, so the reassurance is on screen from the moment
     // the file lands rather than from when the decoder gets going.
     setSetupPhase((prev) => {
       if (prev.kind === 'configuring') prev.source.close();
       return { kind: 'picker', error: null, busy: true };
     });
+    if (choice.kind === 'upload') setAnnouncement('Getting your photo ready…');
     try {
       const photoId = choice.kind === 'curated' ? choice.id : null;
       const bitmap =
@@ -639,15 +722,18 @@ export function App(): React.ReactElement {
         if (prev.kind === 'configuring') prev.source.close();
         return { kind: 'configuring', source: bitmap, photoId };
       });
+      setAnnouncement('');
+      if (photoPickOrigin.current === 'library') setScreen('setup');
     } catch (error) {
       const message =
         error instanceof Error && error.message === HEIC_MESSAGE
           ? HEIC_MESSAGE
-          : "Couldn't open that photo. Try a different file.";
+          : 'Could not read that file. Try another photo.';
       setSetupPhase((prev) => {
         if (prev.kind === 'configuring') prev.source.close();
         return { kind: 'picker', error: message };
       });
+      setAnnouncement(message);
     }
   }, []);
 
@@ -664,13 +750,18 @@ export function App(): React.ReactElement {
       setRestoreSnapshot(null);
       photoSavedRef.current = false;
       setDailyResult(null);
-      setLiveAssists(config.assists);
+      const nextAssists: PuzzleAssists = {
+        ...config.assists,
+        // Review #7: on phone (compact), reference image starts closed (one tap to peek).
+        referencePanelOpen: docked ? config.assists.referencePanelOpen : false,
+      };
+      setLiveAssists(nextAssists);
       setLiveDifficulty(config.difficulty);
-      setPlayConfig({ source, seed, puzzleId, photoId, ...config });
+      setPlayConfig({ source, seed, puzzleId, photoId, ...config, assists: nextAssists });
       originScreen.current = 'setup';
       setScreen('playing');
     },
-    [setupPhase],
+    [setupPhase, docked],
   );
 
   // -- the library -----------------------------------------------------------
@@ -682,9 +773,14 @@ export function App(): React.ReactElement {
       // A fresh working copy from the stored blob — the original was
       // transferred to the cutter worker and detached long ago.
       const bitmap = await loadPhoto(puzzleId);
+      // Comfort is one app-wide flag (Review #5): the global preference wins
+      // over whatever this puzzle was saved with, so `--touch-min` and the
+      // runtime's snap floor, damping and light never disagree.
+      const assists: PuzzleAssists = { ...entry.snapshot.assists, comfort: comfortMode };
+      const difficulty = floorDifficulty(entry.snapshot.difficulty, assists.comfort);
       setRestoreSnapshot(entry.snapshot);
-      setLiveAssists(entry.snapshot.assists);
-      setLiveDifficulty(entry.snapshot.difficulty);
+      setLiveAssists(assists);
+      setLiveDifficulty(difficulty);
       setDailyResult(null);
       useChrome.getState().setLens(entry.snapshot.tray.lens, entry.snapshot.tray.lensArg);
       // Already stored — never rewrite it.
@@ -701,12 +797,12 @@ export function App(): React.ReactElement {
         targetCount: entry.snapshot.targetCount,
         mode: entry.snapshot.mode,
         rotation: entry.snapshot.rotation,
-        difficulty: entry.snapshot.difficulty,
-        assists: entry.snapshot.assists,
+        difficulty,
+        assists,
       });
       setScreen('playing');
     },
-    [libraryEntries],
+    [libraryEntries, comfortMode],
   );
 
   // -- the daily -------------------------------------------------------------
@@ -732,8 +828,14 @@ export function App(): React.ReactElement {
     setRestoreSnapshot(null);
     photoSavedRef.current = false;
     setDailyResult(null);
-    setLiveAssists(DAILY_CONFIG.assists);
-    setLiveDifficulty(DAILY_CONFIG.difficulty);
+    const assists: PuzzleAssists = {
+      ...DAILY_CONFIG.assists,
+      comfort: comfortMode,
+      referencePanelOpen: docked ? DAILY_CONFIG.assists.referencePanelOpen : false,
+    };
+    const difficulty = floorDifficulty(DAILY_CONFIG.difficulty, comfortMode);
+    setLiveAssists(assists);
+    setLiveDifficulty(difficulty);
     setPlayConfig({
       source,
       seed: daily.seed,
@@ -742,11 +844,11 @@ export function App(): React.ReactElement {
       targetCount: daily.targetCount,
       mode: DAILY_CONFIG.mode,
       rotation: DAILY_CONFIG.rotation,
-      difficulty: DAILY_CONFIG.difficulty,
-      assists: DAILY_CONFIG.assists,
+      difficulty,
+      assists,
     });
     setScreen('playing');
-  }, [daily, libraryEntries, handleOpenLibraryEntry]);
+  }, [daily, libraryEntries, handleOpenLibraryEntry, comfortMode, docked]);
 
   const handleRepair = useCallback((): void => {
     const repaired = repairStreak(streak, today);
@@ -882,6 +984,7 @@ export function App(): React.ReactElement {
       mode: playConfig.mode,
       cleanRun: summary.cleanRun,
       attribution: curated?.licence.attribution ?? null,
+      dateLabel: cardDateLabel(Date.now()),
     };
   }, [playConfig, summary.elapsedMs, summary.total, summary.cleanRun]);
 
@@ -980,8 +1083,14 @@ export function App(): React.ReactElement {
     setDailyResult(null);
     clearCard();
     setLibraryEntries(entries);
-    setLiveAssists(DAILY_CONFIG.assists);
-    setLiveDifficulty(DAILY_CONFIG.difficulty);
+    const assists: PuzzleAssists = {
+      ...DAILY_CONFIG.assists,
+      comfort: comfortMode,
+      referencePanelOpen: docked ? DAILY_CONFIG.assists.referencePanelOpen : false,
+    };
+    const difficulty = floorDifficulty(DAILY_CONFIG.difficulty, comfortMode);
+    setLiveAssists(assists);
+    setLiveDifficulty(difficulty);
     setPlayConfig({
       source,
       seed: daily.seed,
@@ -990,11 +1099,11 @@ export function App(): React.ReactElement {
       targetCount: daily.targetCount,
       mode: DAILY_CONFIG.mode,
       rotation: DAILY_CONFIG.rotation,
-      difficulty: DAILY_CONFIG.difficulty,
-      assists: DAILY_CONFIG.assists,
+      difficulty,
+      assists,
     });
     setScreen('playing');
-  }, [playConfig, commitCompletion, clearCard, daily]);
+  }, [playConfig, commitCompletion, clearCard, daily, comfortMode, docked]);
 
   const openCollection = useCallback(async (): Promise<void> => {
     setCompletions(await listCompletions());
@@ -1021,6 +1130,8 @@ export function App(): React.ReactElement {
       mode: playConfig.mode,
       assists: playConfig.assists,
       ...(playConfig.startInTray !== undefined ? { startInTray: playConfig.startInTray } : {}),
+      reducedMotion,
+      soundEnabled,
       ...(restoreSnapshot ? { restore: { snapshot: restoreSnapshot } } : {}),
       onSave: (rt, canvas) => {
         saveInFlight.current = handleAutosave(rt, canvas);
@@ -1203,15 +1314,31 @@ export function App(): React.ReactElement {
     root.setProperty('--color-accent-tray', summary.accent.accentTray);
   }, [summary.accent]);
 
-  // §C Track 3: the one place comfort's 60pt control-target retarget happens.
-  // `theme.css`'s `--touch-min` is already what every button and `.touch-target`
-  // element reads — flipping this attribute is the whole mechanism. No puzzle
-  // configured yet (library/setup screens) reads as comfort off, same as
-  // `DEFAULT_PUZZLE_CONFIG.assists.comfort`.
+  // Announce completion, discrete snap counts, and FirstRun beats politely for screen readers (Review #8).
+  const prevPlacedAnnounced = useRef(0);
   useEffect(() => {
-    const comfort = (liveAssists ?? playConfig?.assists)?.comfort ?? false;
-    document.documentElement.toggleAttribute('data-comfort', comfort);
-  }, [liveAssists, playConfig?.assists]);
+    if (summary.status !== 'playing') {
+      prevPlacedAnnounced.current = summary.placed;
+      return;
+    }
+    if (summary.placed > prevPlacedAnnounced.current && summary.total > 0) {
+      setAnnouncement(`${summary.placed} of ${summary.total} pieces placed.`);
+    }
+    prevPlacedAnnounced.current = summary.placed;
+  }, [summary.status, summary.placed, summary.total]);
+
+  useEffect(() => {
+    if (summary.status === 'complete' && playConfig) {
+      setAnnouncement(`Puzzle complete: ${summary.total} pieces placed.`);
+    }
+  }, [summary.status, summary.total, playConfig]);
+
+  // §C Track 3 / Review #5: Comfort mode applies app-wide (`data-comfort` on
+  // both `:root` and the top-level React container so every screen and overlay
+  // gets 60pt `--touch-min` targets).
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-comfort', comfortMode);
+  }, [comfortMode]);
 
   // -- the tray --------------------------------------------------------------
 
@@ -1282,6 +1409,12 @@ export function App(): React.ReactElement {
     let body: React.ReactElement;
     if (screen === 'daily') {
       const todaysEntry = libraryEntries.find((entry) => entry.puzzleId === daily.puzzleId);
+      const currentMonthKey = monthKeyOf(today);
+      const viewMonthKey = calendarMonth <= currentMonthKey ? calendarMonth : currentMonthKey;
+      const monthLabel = new Date(`${viewMonthKey}-01T00:00:00`).toLocaleDateString(undefined, {
+        month: 'long',
+        year: 'numeric',
+      });
       body = (
         <DailyHub
           daily={daily}
@@ -1290,15 +1423,21 @@ export function App(): React.ReactElement {
             day: 'numeric',
             month: 'long',
           })}
-          monthLabel={new Date(`${today}T00:00:00`).toLocaleDateString(undefined, {
-            month: 'long',
-            year: 'numeric',
-          })}
+          monthLabel={monthLabel}
           streak={streakCount}
+          previousStreak={streakTone === 'broken' ? previousStreakLength(streak) : 0}
           freezes={streak.freezes}
           tone={streakTone}
           pips={weekPips(streak, today)}
-          grid={monthGrid(streak, monthKeyOf(today), today)}
+          grid={monthGrid(streak, viewMonthKey, today)}
+          onPrevMonth={() => setCalendarMonth((m) => shiftMonthKey(m, -1))}
+          onNextMonth={() =>
+            setCalendarMonth((m) => {
+              const next = shiftMonthKey(m, 1);
+              return next <= currentMonthKey ? next : currentMonthKey;
+            })
+          }
+          canNextMonth={viewMonthKey < currentMonthKey}
           progress={
             todaysEntry
               ? { placed: todaysEntry.snapshot.placed, total: todaysEntry.snapshot.total }
@@ -1324,6 +1463,11 @@ export function App(): React.ReactElement {
             void handleOpenLibraryEntry(puzzleId);
           }}
           onNewPuzzle={startNewPuzzle}
+          onPhotoChosen={(choice) => {
+            void handlePhotoChosen(choice, 'library');
+          }}
+          uploadBusy={setupPhase.kind === 'picker' && (setupPhase.busy ?? false)}
+          uploadError={setupPhase.kind === 'picker' ? setupPhase.error : null}
         />
       );
     } else {
@@ -1388,58 +1532,90 @@ export function App(): React.ReactElement {
     }
 
     return (
-      <Shell
-        activeTab={activeTab}
-        todayBadge={!doneToday}
-        onSelectTab={(tab) => {
-          if (tab === 'collection') void openCollection();
-          else setScreen(TAB_SCREEN[tab]);
-        }}
-        accent={accentFromDominant(curatedPhotoById(daily.photoId)?.dominant ?? [])}
-        settings={{
-          open: settingsOpen,
-          onClose: () => setSettingsOpen(false),
-          traySide: chrome.traySide,
-          onTraySide: (side) => {
-            chrome.setTraySide(side);
-            void saveTraySide(side);
-          },
-        }}
-      >
-        {body}
-      </Shell>
+      <div className="h-full w-full" data-comfort={comfortMode ? '' : undefined}>
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </div>
+        <Shell
+          activeTab={activeTab}
+          todayBadge={!doneToday}
+          onSelectTab={(tab) => {
+            if (tab === 'collection') void openCollection();
+            else setScreen(TAB_SCREEN[tab]);
+          }}
+          accent={accentFromDominant(curatedPhotoById(daily.photoId)?.dominant ?? [])}
+          settings={{
+            open: settingsOpen,
+            onClose: () => setSettingsOpen(false),
+            traySide: chrome.traySide,
+            onTraySide: (side) => {
+              chrome.setTraySide(side);
+              void saveTraySide(side);
+            },
+            comfortMode,
+            onComfortMode: setGlobalComfort,
+            soundEnabled,
+            onSoundChange: (enabled) => {
+              setSoundEnabled(enabled);
+              void saveSoundEnabled(enabled);
+              runtime.current?.setSoundEnabled(enabled);
+            },
+            showTraySide: docked,
+          }}
+        >
+          {body}
+        </Shell>
+      </div>
     );
   }
 
   if (!playConfig) {
     if (setupPhase.kind === 'picker') {
       return (
-        <PhotoPicker
-          onPhotoChosen={handlePhotoChosen}
-          error={setupPhase.error}
-          busy={setupPhase.busy ?? false}
-          initialSource={pickerInitialSource.current}
-          onBack={() => setScreen(lastTabScreen.current)}
-        />
+        <div className="h-full w-full" data-comfort={comfortMode ? '' : undefined}>
+          <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {announcement}
+          </div>
+          <PhotoPicker
+            onPhotoChosen={(choice) => {
+              void handlePhotoChosen(choice, 'setup');
+            }}
+            error={setupPhase.error}
+            busy={setupPhase.busy ?? false}
+            initialSource={pickerInitialSource.current}
+            onBack={() => setScreen(lastTabScreen.current)}
+          />
+        </div>
       );
     }
     return (
-      <PuzzleSetup
-        source={setupPhase.source}
-        onConfirm={handleSetupConfirm}
-        onBack={() =>
-          setSetupPhase((prev) => {
-            // Leaving setup for a different photo — the one it was framing is
-            // no longer needed.
-            if (prev.kind === 'configuring') prev.source.close();
-            return { kind: 'picker', error: null };
-          })
-        }
-      />
+      <div className="h-full w-full" data-comfort={comfortMode ? '' : undefined}>
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </div>
+        <PuzzleSetup
+          source={setupPhase.source}
+          comfortMode={comfortMode}
+          onComfortMode={setGlobalComfort}
+          onConfirm={handleSetupConfirm}
+          onBack={() =>
+            setSetupPhase((prev) => {
+              // Leaving setup for a different photo — the one it was framing is
+              // no longer needed.
+              if (prev.kind === 'configuring') prev.source.close();
+              return { kind: 'picker', error: null };
+            })
+          }
+        />
+      </div>
     );
   }
 
   return (
+    <div className="h-full w-full" data-comfort={comfortMode ? '' : undefined}>
+    <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+      {announcement}
+    </div>
     <PlayScreen
       reversed={docked && chrome.traySide === 'left'}
       /* The canvas layers live in here and React never touches them again. */
@@ -1510,6 +1686,18 @@ export function App(): React.ReactElement {
             placed={summary.placed}
             total={summary.total}
             cut={summary.cut}
+            leadingAction={
+              screen === 'first-run' ? (
+                <button
+                  type="button"
+                  aria-label="Skip"
+                  onClick={handleFirstRunSkip}
+                  className="touch-target pointer-events-auto mr-1 min-h-[var(--touch-min)] shrink-0 rounded-[var(--radius-pill)] border border-[var(--edge-hair-light)] bg-[var(--mat-raised)] px-3 text-2 text-[var(--ink-primary)] hover:bg-[var(--mat-deep)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  Skip
+                </button>
+              ) : undefined
+            }
             onFit={() => runtime.current?.fit()}
             onZoom={(factor) => runtime.current?.zoomBy(factor)}
             onPause={() => setPauseOpen(true)}
@@ -1519,7 +1707,11 @@ export function App(): React.ReactElement {
           <HintButton
             hasTarget={summary.hintTarget !== null}
             count={summary.hintsLeft}
-            onFire={(tier) => runtime.current?.fireHint(tier) ?? false}
+            onFire={(tier) => {
+              const fired = runtime.current?.fireHint(tier) ?? false;
+              if (fired) setAnnouncement('Hint shown.');
+              return fired;
+            }}
             corner={docked && chrome.traySide === 'left' ? 'left' : 'right'}
           />
         )}
@@ -1557,14 +1749,9 @@ export function App(): React.ReactElement {
           <FirstRunOverlay
             beat={firstRunBeat}
             onSkip={handleFirstRunSkip}
-            comfort={(liveAssists ?? playConfig?.assists)?.comfort ?? false}
-            onToggleComfort={() => {
-              const assists = liveAssists ?? playConfig?.assists;
-              if (!assists) return;
-              const next = { ...assists, comfort: !assists.comfort };
-              setLiveAssists(next);
-              runtime.current?.setAssists(next);
-            }}
+            comfort={comfortMode}
+            onToggleComfort={() => setGlobalComfort(!comfortMode)}
+            showInlineSkip={false}
           />
         )}
         </>
@@ -1595,7 +1782,14 @@ export function App(): React.ReactElement {
           counts={view.counts}
           bins={tray?.bins ?? []}
           binCount={binCount}
-          onPick={(lens, arg) => chrome.setLens(lens, arg ?? null)}
+          onPick={(lens, arg) => {
+            const nextArg = arg ?? null;
+            chrome.setLens(lens, nextArg);
+            const nextCount =
+              tray?.visible(lens, nextArg, runtime.current?.visibleRegion() ?? null).length ?? 0;
+            const label = lens.charAt(0).toUpperCase() + lens.slice(1);
+            setAnnouncement(`${label} lens, ${nextCount} ${nextCount === 1 ? 'piece' : 'pieces'}.`);
+          }}
           ids={view.ids}
           remaining={summary.total - summary.placed}
           bitmapOf={(id) => runtime.current?.bitmapOf(id) ?? null}
@@ -1603,6 +1797,8 @@ export function App(): React.ReactElement {
           isOnMat={(id) => session?.locationOf(id) === 'mat'}
           onPullOut={(pieceId, event) => runtime.current?.pullFromTray(pieceId, event) ?? false}
           onLocate={(id) => runtime.current?.locate(id)}
+          onKeyboardPullOut={handleKeyboardPullOut}
+          onInteract={markFirstRunTrayInteracted}
           dragging={dragging}
           onPullSelection={(pieceIds) => {
             // §06: from `full` the sheet still covers most of the viewport, so
@@ -1641,9 +1837,16 @@ export function App(): React.ReactElement {
           }}
           assists={liveAssists ?? playConfig.assists}
           difficulty={liveDifficulty ?? playConfig.difficulty}
+          comfortMode={comfortMode}
+          onComfortMode={setGlobalComfort}
           onAssistsChange={(assists) => {
             setLiveAssists(assists);
             runtime.current?.setAssists(assists);
+            if (assists.comfort !== comfortMode) {
+              setComfortMode(assists.comfort);
+              void saveComfortMode(assists.comfort);
+              setAnnouncement(assists.comfort ? 'Comfort mode on.' : 'Comfort mode off.');
+            }
           }}
           onDifficultyChange={(difficulty) => {
             setLiveDifficulty(difficulty);
@@ -1652,7 +1855,29 @@ export function App(): React.ReactElement {
         />
       )}
     />
+    </div>
   );
+}
+
+function shiftMonthKey(monthKey: string, deltaMonths: number): string {
+  const year = Number(monthKey.slice(0, 4));
+  const month = Number(monthKey.slice(5, 7));
+  const shifted = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Length of the most recent consecutive streak ending on the last covered day. */
+function previousStreakLength(state: StreakState): number {
+  const covered = new Set([...state.completed, ...state.frozen]);
+  if (covered.size === 0) return 0;
+  const last = [...covered].sort().at(-1)!;
+  let day = last;
+  let count = 0;
+  while (covered.has(day)) {
+    count++;
+    day = addDays(day, -1);
+  }
+  return count;
 }
 
 /** The phone sheet's current height, for the hint button's floor (`HintButton`). */

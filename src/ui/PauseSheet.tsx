@@ -16,7 +16,7 @@ import type { SnapDifficulty } from '@/board/snap';
 import type { PuzzleAssists } from '@/play/setup';
 import { GHOST_OPACITY_MAX } from '@/play/setup';
 import { loadPhoto } from '@/persist/photos';
-import { Button, Segmented, Toggle } from './kit';
+import { Button, Modal, Segmented, SettingsGroup, SettingsRow, Toggle } from './kit';
 
 export interface PauseSheetProps {
   puzzleId: string;
@@ -27,6 +27,9 @@ export interface PauseSheetProps {
   difficulty: SnapDifficulty;
   onAssistsChange: (assists: PuzzleAssists) => void;
   onDifficultyChange: (difficulty: SnapDifficulty) => void;
+  /** Global Comfort mode (Review #5). Falls back to `assists.comfort` when omitted. */
+  comfortMode?: boolean;
+  onComfortMode?: (enabled: boolean) => void;
 }
 
 const TOLERANCES: { value: SnapDifficulty; label: string }[] = [
@@ -44,9 +47,12 @@ export function PauseSheet({
   difficulty,
   onAssistsChange,
   onDifficultyChange,
+  comfortMode,
+  onComfortMode,
 }: PauseSheetProps): React.ReactElement {
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const [referenceBitmap, setReferenceBitmap] = useState<ImageBitmap | null>(null);
+  const isComfort = comfortMode ?? assists.comfort;
 
   // Every open closes its own bitmap. `ImageBitmap` backing stores are
   // off-heap and GC does not reclaim them promptly, so repeated open/close
@@ -70,10 +76,10 @@ export function PauseSheet({
 
   if (referenceBitmap) {
     return (
-      <div
-        aria-label="Reference image overlay"
-        onClick={closeReference}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black"
+      <Modal
+        onClose={closeReference}
+        label="Reference image overlay"
+        className="flex max-w-[48rem] flex-col items-center gap-3 bg-[var(--board-void)] p-4 text-[var(--ink-on-board)]"
       >
         <canvas
           ref={(el) => {
@@ -82,141 +88,159 @@ export function PauseSheet({
             el.height = referenceBitmap.height;
             el.getContext('2d')?.drawImage(referenceBitmap, 0, 0);
           }}
-          className="max-h-full max-w-full object-contain"
+          className="max-h-[75dvh] max-w-full rounded-[var(--radius-sm)] object-contain"
         />
-      </div>
+        <Button onClick={closeReference}>Close reference</Button>
+      </Modal>
     );
   }
 
   return (
-    <>
-      <div
-        aria-label="Pause sheet backdrop"
-        onClick={onResume}
-        className="fixed inset-0 z-40 bg-black/50"
-      />
-      {/* Comfort mode's 60pt rows can outgrow a short viewport where the 44pt
-          layout always fit — max-height plus scroll, never an overflow that
-          pushes Resume or Leave off-screen with no way to reach them. */}
-      <div className="fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] flex-col gap-4 overflow-y-auto rounded-t-[var(--radius-lg)] border-t border-[var(--edge-hair)] bg-[var(--mat-raised)] p-5">
-        <Button variant="primary" size="lg" aria-label="Resume" onClick={onResume}>
-          Resume
+    <Modal
+      placement="bottom"
+      onClose={onResume}
+      labelledBy="pause-sheet-title"
+      className="flex max-w-[34rem] flex-col gap-4 p-5"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2
+          id="pause-sheet-title"
+          className="m-0 font-display text-5 font-normal text-[var(--ink-primary)]"
+        >
+          Paused
+        </h2>
+      </div>
+
+      <Button variant="primary" size="lg" aria-label="Resume" onClick={onResume}>
+        Resume
+      </Button>
+
+      <Button size="lg" aria-label="Reference image" onClick={openReference}>
+        Reference image
+      </Button>
+
+      {confirmingRestart ? (
+        <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-felt)] p-4">
+          <div className="text-2 text-[var(--ink-primary)]">
+            Are you sure? All progress on this puzzle resets.
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              aria-label="Cancel restart"
+              onClick={() => setConfirmingRestart(false)}
+              className="flex-1"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              aria-label="Confirm restart"
+              onClick={() => {
+                setConfirmingRestart(false);
+                onRestart();
+              }}
+              className="flex-1"
+            >
+              Restart
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="lg" aria-label="Restart" onClick={() => setConfirmingRestart(true)}>
+          Restart
         </Button>
+      )}
 
-        <Button size="lg" aria-label="Reference image" onClick={openReference}>
-          Reference image
-        </Button>
+      <SettingsGroup title="Settings">
+        <SettingsRow label="Snap tolerance">
+          <Segmented
+            wrap
+            value={difficulty}
+            onChange={onDifficultyChange}
+            options={TOLERANCES.map(({ value, label }) => ({
+              value,
+              ariaLabel: `Snap tolerance: ${label}`,
+              content: label,
+              // Comfort mode floors tolerance at Generous — the tighter two
+              // are disabled, not just re-coloured, while it is on.
+              disabled: isComfort && value !== 'generous',
+            }))}
+          />
+        </SettingsRow>
 
-        {confirmingRestart ? (
-          <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] p-3">
-            <div className="text-2 text-[var(--ink-primary)]">
-              Are you sure? All progress on this puzzle resets.
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                aria-label="Cancel restart"
-                onClick={() => setConfirmingRestart(false)}
-                className="flex-1"
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                aria-label="Confirm restart"
-                onClick={() => {
-                  setConfirmingRestart(false);
-                  onRestart();
-                }}
-                className="flex-1"
-              >
-                Restart
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button size="lg" aria-label="Restart" onClick={() => setConfirmingRestart(true)}>
-            Restart
-          </Button>
-        )}
+        <SettingsRow
+          label="Ghost underlay"
+          trailing={
+            <span className="meta text-[var(--ink-muted)]">
+              {Math.round((assists.ghostOpacity / GHOST_OPACITY_MAX) * 100)}%
+            </span>
+          }
+        >
+          <input
+            type="range"
+            aria-label="Ghost underlay opacity"
+            min={0}
+            max={GHOST_OPACITY_MAX}
+            step={0.01}
+            value={assists.ghostOpacity}
+            onChange={(e) =>
+              onAssistsChange({ ...assists, ghostOpacity: Number(e.target.value) })
+            }
+            className="min-h-[var(--touch-min)] w-full accent-[var(--accent)]"
+          />
+        </SettingsRow>
 
-        <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] p-3">
-          <div className="eyebrow">SETTINGS</div>
-
-          <div>
-            <div className="mb-1 text-2 text-[var(--ink-primary)]">Snap tolerance</div>
-            <Segmented
-              wrap
-              value={difficulty}
-              onChange={onDifficultyChange}
-              options={TOLERANCES.map(({ value, label }) => ({
-                value,
-                ariaLabel: `Snap tolerance: ${label}`,
-                content: label,
-                // Comfort mode floors tolerance at Generous — the tighter two
-                // are disabled, not just re-coloured, while it is on.
-                disabled: assists.comfort && value !== 'generous',
-              }))}
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex justify-between text-2 text-[var(--ink-primary)]">
-              <span>Ghost underlay</span>
-              <span className="meta text-[var(--ink-muted)]">
-                {Math.round((assists.ghostOpacity / GHOST_OPACITY_MAX) * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              aria-label="Ghost underlay opacity"
-              min={0}
-              max={GHOST_OPACITY_MAX}
-              step={0.01}
-              value={assists.ghostOpacity}
-              onChange={(e) =>
-                onAssistsChange({ ...assists, ghostOpacity: Number(e.target.value) })
-              }
-              className="min-h-[var(--touch-min)] w-full"
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="text-2 text-[var(--ink-primary)]">Edge highlight</div>
+        <SettingsRow
+          label="Edge highlight"
+          trailing={
             <Toggle
               label="Edge highlight"
               on={assists.edgeHighlight}
-              onChange={() => onAssistsChange({ ...assists, edgeHighlight: !assists.edgeHighlight })}
+              onChange={() =>
+                onAssistsChange({ ...assists, edgeHighlight: !assists.edgeHighlight })
+              }
             />
-          </div>
+          }
+        />
 
-          <div className="flex items-center justify-between">
-            <div className="text-2 text-[var(--ink-primary)]">Large piece mode</div>
+        <SettingsRow
+          label="Large piece mode"
+          trailing={
             <Toggle
               label="Large piece mode"
               on={assists.largePieceMode}
-              onChange={() => onAssistsChange({ ...assists, largePieceMode: !assists.largePieceMode })}
+              onChange={() =>
+                onAssistsChange({ ...assists, largePieceMode: !assists.largePieceMode })
+              }
             />
-          </div>
+          }
+        />
 
-          <div className="flex items-center justify-between">
-            <div className="text-2 text-[var(--ink-primary)]">Comfort mode</div>
+        <SettingsRow
+          label="Comfort mode"
+          sub="Larger 60pt targets, generous snaps, softer light"
+          trailing={
             <Toggle
               label="Comfort mode"
-              on={assists.comfort}
+              on={isComfort}
               onChange={() => {
-                const comfort = !assists.comfort;
-                onAssistsChange({ ...assists, comfort });
-                if (comfort) onDifficultyChange('generous');
+                const next = !isComfort;
+                if (onComfortMode) {
+                  onComfortMode(next);
+                } else {
+                  onAssistsChange({ ...assists, comfort: next });
+                  if (next) onDifficultyChange('generous');
+                }
               }}
             />
-          </div>
-        </div>
+          }
+        />
+      </SettingsGroup>
 
-        <Button variant="ghost" size="lg" aria-label="Leave" onClick={onLeave}>
-          Leave
-        </Button>
-      </div>
-    </>
+      <Button variant="ghost" size="lg" aria-label="Leave" onClick={onLeave}>
+        Leave
+      </Button>
+    </Modal>
   );
 }

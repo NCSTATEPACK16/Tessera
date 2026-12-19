@@ -96,7 +96,7 @@ function Hero({
   return (
     <section
       aria-label="Today’s puzzle"
-      className="relative flex min-h-[380px] shrink-0 flex-col justify-end overflow-hidden rounded-[var(--radius-lg)] bg-[var(--mat-deep)] lg:min-h-[392px]"
+      className="relative flex min-h-[380px] shrink-0 flex-col justify-end overflow-hidden rounded-[var(--radius-lg)] border border-[var(--edge-hair)] bg-[var(--board-void)] shadow-[var(--shadow-card)] lg:min-h-[392px]"
     >
       {imageUrl && (
         <img
@@ -112,25 +112,24 @@ function Hero({
       {/* The hairline sits on the photo, not around it. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[var(--radius-lg)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]"
+        className="pointer-events-none absolute inset-0 rounded-[var(--radius-lg)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]"
       />
-      {/* B7: real ink on a measured scrim (`scrim.ts`). The top padding is the
-          scrim's fade, both in px, so the eyebrow sits on the solid part —
-          6.7:1 over a pure white sky. `--ink-muted` never goes here. In flow,
-          not absolute: at 200% type the copy outgrows 380px, and the hero
-          grows with it rather than clipping the title off the top. */}
+      {/* B7: light ink (`--ink-on-board`) on the measured dark scrim (`scrim.ts`).
+          The top padding is the scrim's fade, both in px, so the eyebrow sits on
+          the solid part. In flow, not absolute: at 200% type the copy outgrows
+          380px, and the hero grows with it rather than clipping the title. */}
       <div
         className="relative flex flex-col gap-2 p-5 pt-7"
         style={{ background: heroScrimBackground() }}
       >
         {/* `.eyebrow` is unlayered CSS and outranks a utility colour. */}
-        <span className="eyebrow" style={{ color: "var(--ink-secondary)" }}>
+        <span className="eyebrow" style={{ color: "var(--ink-on-board)" }}>
           {hero.eyebrow}
         </span>
-        <h2 className="m-0 font-display text-6 font-normal leading-tight text-[var(--ink-primary)] lg:text-7">
+        <h2 className="m-0 font-display text-6 font-normal leading-tight text-[var(--ink-on-board)] lg:text-7">
           {daily.title}
         </h2>
-        <p className="meta m-0 text-[var(--ink-secondary)]">{hero.line}</p>
+        <p className="meta m-0 text-[var(--ink-on-board)]">{hero.line}</p>
         <div className="mt-2 flex min-h-[var(--touch-min)] flex-wrap items-center gap-3">
           {hero.action && (
             <Button
@@ -138,7 +137,11 @@ function Hero({
               size="lg"
               aria-label={actionName}
               onClick={onAction}
-              className="min-w-[132px]"
+              className={`min-w-[132px] ${
+                hero.action.variant === "outline"
+                  ? "border-[var(--ink-on-board)] text-[var(--ink-on-board)] enabled:hover:bg-[rgb(246_242_235/0.14)]"
+                  : ""
+              }`}
             >
               {hero.action.label}
             </Button>
@@ -146,7 +149,7 @@ function Hero({
           {hero.percent !== null && (
             <span className="flex items-center gap-2">
               <ProgressRing completion={hero.percent / 100} size={32} />
-              <span className="meta text-[var(--ink-secondary)]">
+              <span className="meta text-[var(--ink-on-board)]">
                 {hero.percent}%
               </span>
             </span>
@@ -179,12 +182,12 @@ function RailCard({
       type="button"
       aria-label={`Continue your puzzle: ${item.title}, ${percent}%`}
       onClick={() => onOpen(item.puzzleId)}
-      className="flex w-[200px] shrink-0 flex-col gap-2 text-left transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:scale-[0.98]"
+      className="flex min-w-[200px] max-w-[280px] shrink-0 flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-2.5 text-left shadow-[var(--shadow-card)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
     >
-      <span className="block h-[150px] w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--mat-deep)] lg:h-[132px]">
+      <span className="block aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-sm)] bg-[var(--board-void)]">
         {url && <img src={url} alt="" className="h-full w-full object-cover" />}
       </span>
-      <span className="truncate px-[2px] font-display text-4 text-[var(--ink-primary)]">
+      <span className="px-[2px] font-display text-4 leading-tight text-[var(--ink-primary)]">
         {item.title}
       </span>
       <span className="flex items-center gap-2 px-[2px]">
@@ -234,10 +237,10 @@ function KeepGoing({
           type="button"
           aria-label="New puzzle"
           onClick={onNewPuzzle}
-          className="flex h-[150px] w-[120px] shrink-0 flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] text-2 text-[var(--ink-secondary)] lg:h-[132px]"
+          className="flex min-h-[150px] min-w-[200px] shrink-0 flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-3 text-2 text-[var(--ink-secondary)] shadow-[var(--shadow-card)] transition-colors hover:border-[var(--edge-hair-light)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
           <Icon.Plus size={20} />
-          New puzzle
+          <span>New puzzle</span>
         </button>
       </div>
     </section>
@@ -250,7 +253,7 @@ function Invitation({
   onNewPuzzle: () => void;
 }): React.ReactElement {
   return (
-    <div className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-5 [grid-area:rail]">
+    <div className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-5 shadow-[var(--shadow-card)] [grid-area:rail]">
       <p className="m-0 text-3 text-[var(--ink-secondary)]">
         Any photo works. Start with one you like looking at.
       </p>
@@ -296,12 +299,12 @@ export function Today({
           Tessera
         </h1>
         <span className="flex items-center gap-1">
-          <span className="meta text-[var(--ink-secondary)]">{dateLabel}</span>
+          <span className="meta text-[var(--ink-muted)]">{dateLabel}</span>
           <button
             type="button"
             aria-label="Settings"
             onClick={onSettings}
-            className="touch-target flex items-center justify-center rounded-full text-[var(--ink-secondary)]"
+            className="touch-target flex items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--mat-deep)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <Icon.Gear />
           </button>
@@ -323,7 +326,7 @@ export function Today({
           />
 
           {!online && (
-            <div className="flex items-center gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-3 text-2 text-[var(--ink-secondary)]">
+            <div className="flex items-center gap-3 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 py-3 text-2 text-[var(--ink-secondary)] shadow-[var(--shadow-card)]">
               <Icon.Offline />
               <span>You’re offline. Puzzles you’ve started still work.</span>
             </div>
@@ -341,7 +344,7 @@ export function Today({
           <Invitation onNewPuzzle={onNewPuzzle} />
         )}
 
-        <div className="grid grid-cols-2 gap-3 [grid-area:cards] lg:grid-cols-1 lg:grid-rows-2 lg:gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [grid-area:cards] lg:grid-cols-1 lg:grid-rows-2 lg:gap-4">
           <StreakCard
             numeral={streak.numeral}
             line={streak.line}

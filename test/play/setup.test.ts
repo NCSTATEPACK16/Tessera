@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   clampGhostOpacity,
   DEFAULT_PUZZLE_CONFIG,
+  defaultPieceCount,
   floorDifficulty,
   GHOST_OPACITY_MAX,
   nextHarderCount,
@@ -78,6 +79,17 @@ describe('DEFAULT_PUZZLE_CONFIG', () => {
 
   it('defaults the reference panel open', () => {
     expect(DEFAULT_PUZZLE_CONFIG.assists.referencePanelOpen).toBe(true);
+  });
+
+  it('defaults targetCount to the welcoming 50 pieces', () => {
+    expect(DEFAULT_PUZZLE_CONFIG.targetCount).toBe(50);
+  });
+});
+
+describe('defaultPieceCount', () => {
+  it('starts at 50 on phone and 100 on wide/iPad screens', () => {
+    expect(defaultPieceCount(false)).toBe(50);
+    expect(defaultPieceCount(true)).toBe(100);
   });
 });
 

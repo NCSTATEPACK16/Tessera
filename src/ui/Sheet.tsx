@@ -25,8 +25,11 @@ import { heightOf, type SheetDetent } from './sheet-detents';
 import { releaseTarget, rubberBand, settleSheet } from './sheet-motion';
 
 const DETENTS: readonly SheetDetent[] = ['peek', 'default', 'half', 'full'];
+const CYCLE_DETENTS: readonly SheetDetent[] = ['peek', 'half', 'full'];
 /** Velocity is measured over the last stretch of the drag, not its whole length. */
 const VELOCITY_WINDOW_MS = 100;
+/** Pointer travel below this threshold counts as a tap-to-cycle on the handle. */
+const TAP_SLOP_PX = 6;
 
 export interface SheetProps {
   rootRef?: React.Ref<HTMLElement> | undefined;
@@ -65,8 +68,10 @@ export interface SheetProps {
    * panel is clipped by the sheet's own height.
    */
   referenceVisible?: boolean;
-  /** The lens row. Pinned too, but the first thing peek is allowed to clip. */
+  /** The lens row. Pinned too, so it remains reachable at peek, half, and full. */
   lenses: React.ReactNode;
+  /** Fired once on user interaction with the sheet (used by FirstRun to hold tray-reveal copy). */
+  onInteract?: (() => void) | undefined;
   children: React.ReactNode;
 }
 
@@ -80,6 +85,7 @@ export function Sheet({
   reference,
   referenceVisible = false,
   lenses,
+  onInteract,
   children,
 }: SheetProps): React.ReactElement {
   const viewport = typeof window === 'undefined' ? 800 : window.innerHeight;
@@ -138,13 +144,32 @@ export function Sheet({
   }, []);
 
   // Either the shelf or the open reference panel is enough on its own to
-  // pull peek off its floor — whichever is asking, the measured box is the
-  // same `pinnedPx`.
+  // pull peek off its floor. We also enforce `chromePx` as `minSafePeekPx` so
+  // `paddingBottom: env(safe-area-inset-bottom)` never clips the tray header
+  // or lens row at peek (Review #7).
   const growPeek = shelfVisible || referenceVisible;
-  const resting = heightOf(detent, viewport, growPeek, pinnedPx, chromePx);
-  const heights = DETENTS.map((d) => heightOf(d, viewport, growPeek, pinnedPx, chromePx));
+  const minSafePeekPx = chromePx ?? pinnedPx ?? 0;
+  const resting = heightOf(detent, viewport, growPeek, pinnedPx, chromePx, minSafePeekPx);
+  const heights = DETENTS.map((d) =>
+    heightOf(d, viewport, growPeek, pinnedPx, chromePx, minSafePeekPx),
+  );
   const peekFloor = heights[0]!;
   const fullCeiling = heights[heights.length - 1]!;
+
+  const cycleDetent = (): void => {
+    const idx = CYCLE_DETENTS.indexOf(detent);
+    const next = idx === -1 ? 'half' : CYCLE_DETENTS[(idx + 1) % CYCLE_DETENTS.length]!;
+    onInteract?.();
+    onDetent(next);
+  };
+
+  const stepDetent = (dir: -1 | 1): void => {
+    const idx = DETENTS.indexOf(detent);
+    const nextIdx = Math.max(0, Math.min(DETENTS.length - 1, idx + dir));
+    const next = DETENTS[nextIdx]!;
+    onInteract?.();
+    if (next !== detent) onDetent(next);
+  };
 
   const setRootRef = useCallback(
     (element: HTMLElement | null) => {
@@ -217,6 +242,7 @@ export function Sheet({
     <section
       ref={setRootRef}
       aria-label="Pieces"
+      onPointerDown={() => onInteract?.()}
       // `overflow-hidden`: `height` here is a fixed, JS-computed detent value
       // and pinned content (`shrink-0`) does not get squeezed to fit it —
       // without clipping, content taller than the current detent spills
@@ -224,18 +250,36 @@ export function Sheet({
       // lands underneath, which once put the select-mode action bar's hit
       // area directly over a piece chip above it (nothing looked wrong on
       // screen; taps just landed on the wrong thing).
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-10 flex flex-col overflow-hidden rounded-t-[22px] border-t border-[var(--edge-hair)] bg-[var(--mat-raised)]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-10 flex flex-col overflow-hidden rounded-t-[var(--radius-lg)] border-t border-[var(--edge-hair)] bg-[var(--mat-raised)] shadow-[var(--shadow-raise)]"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {/* Everything peek must fit, in one measured box. */}
       <div ref={pinned} className="shrink-0">
         <div
           role="separator"
+          tabIndex={0}
+          aria-orientation="horizontal"
           aria-label="Resize the piece tray"
-          className="flex h-[28px] shrink-0 cursor-grab items-center justify-center"
+          aria-valuemin={Math.round(peekFloor)}
+          aria-valuemax={Math.round(fullCeiling)}
+          aria-valuenow={Math.round(resting)}
+          className="flex min-h-[var(--touch-min)] shrink-0 cursor-grab items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[var(--accent)]"
           style={{ touchAction: 'none' }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowUp') {
+              event.preventDefault();
+              stepDetent(1);
+            } else if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              stepDetent(-1);
+            } else if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              cycleDetent();
+            }
+          }}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
+            onInteract?.();
             stop();
             const height = shown.current ?? resting;
             origin.current = { y: event.clientY, height };
@@ -254,8 +298,13 @@ export function Sheet({
             }
           }}
           onPointerUp={(event) => {
-            if (!origin.current) return;
+            const start = origin.current;
+            if (!start) return;
             origin.current = null;
+            if (Math.abs(start.y - event.clientY) < TAP_SLOP_PX) {
+              cycleDetent();
+              return;
+            }
             const first = samples.current[0];
             const last = samples.current[samples.current.length - 1];
             const span = first && last ? (last.t - first.t) / 1000 : 0;
@@ -272,7 +321,7 @@ export function Sheet({
             settleTo(resting, 0);
           }}
         >
-          <span aria-hidden className="h-[4px] w-[36px] rounded-full bg-[var(--edge-hair)]" />
+          <span aria-hidden className="h-[5px] w-[40px] rounded-full bg-[var(--handle-bar)]" />
         </div>
 
         {/* Pinned, and the shelf's anchor: peek is sized from this box. */}
@@ -284,9 +333,8 @@ export function Sheet({
         {shelf}
       </div>
 
-      {/* Pinned too, so the lenses stay in the thumb's arc at half and full.
-          They are what peek clips, which is what peek did before 3b. */}
-      <div ref={chrome} className="shrink-0 px-[12px] pb-[8px] pt-[12px]">
+      {/* Pinned too, so the lenses stay in the thumb's arc at every detent. */}
+      <div ref={chrome} className="shrink-0 px-[12px] pb-[8px] pt-[8px]">
         {lenses}
       </div>
 
