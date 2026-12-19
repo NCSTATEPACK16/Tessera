@@ -11,7 +11,7 @@ export function Shimmer({ className = '' }: { className?: string }): React.React
       className={`rounded-[var(--radius-sm)] ${className}`}
       style={{
         background:
-          'linear-gradient(90deg, var(--mat-raised) 25%, var(--edge-hair) 50%, var(--mat-raised) 75%)',
+          'linear-gradient(90deg, var(--mat-deep) 25%, var(--mat-void) 50%, var(--mat-deep) 75%)',
         backgroundSize: '200% 100%',
         animation: 'shimmer 1.6s linear infinite',
       }}

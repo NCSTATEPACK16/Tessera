@@ -3,6 +3,8 @@ export type { BadgeTone } from './Badge';
 export { Button } from './Button';
 export type { ButtonProps, ButtonVariant } from './Button';
 export { Icon } from './Icon';
+export { Modal } from './Modal';
+export type { ModalProps } from './Modal';
 export { Segmented } from './Segmented';
 export type { SegmentedOption } from './Segmented';
 export { SettingsGroup, SettingsRow } from './Settings';

@@ -24,17 +24,21 @@ export function Toggle({ on, onChange, label, disabled = false }: ToggleProps): 
       aria-pressed={on}
       disabled={disabled}
       onClick={onChange}
-      className="touch-target flex items-center justify-end disabled:opacity-40"
+      className="touch-target flex items-center justify-end rounded-[var(--radius-pill)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed"
     >
       <span
         aria-hidden
-        className={`flex h-[26px] w-[44px] items-center rounded-full p-[3px] transition-colors duration-[var(--duration-base)] ${
-          on ? 'bg-[var(--accent)]' : 'bg-[var(--edge-hair)]'
+        className={`flex h-[26px] w-[44px] items-center rounded-full border p-[2px] transition-colors duration-[var(--duration-base)] ${
+          disabled
+            ? 'border-[var(--edge-hair)] bg-[var(--mat-deep)]'
+            : on
+              ? 'border-[var(--accent)] bg-[var(--accent)]'
+              : 'border-[var(--handle-bar)] bg-[var(--mat-deep)]'
         }`}
       >
         <span
-          className={`h-[20px] w-[20px] rounded-full bg-[var(--ink-primary)] shadow-[0_1px_4px_rgb(0_0_0/0.3)] transition-transform duration-[var(--duration-base)] ease-[var(--ease-standard)] ${
-            on ? 'translate-x-[18px]' : 'translate-x-0'
+          className={`h-[20px] w-[20px] rounded-full border bg-[var(--mat-raised)] shadow-[var(--shadow-card)] transition-transform duration-[var(--duration-base)] ease-[var(--ease-standard)] ${
+            on ? 'translate-x-[18px] border-transparent' : 'translate-x-0 border-[var(--handle-bar)]'
           }`}
         />
       </span>
