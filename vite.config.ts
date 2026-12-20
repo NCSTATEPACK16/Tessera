@@ -20,8 +20,10 @@ export default defineConfig({
         name: 'Tessera',
         short_name: 'Tessera',
         description: 'A photo jigsaw where progress is literally light. No ads, ever. Saves every move.',
-        theme_color: '#0B0D10',
-        background_color: '#0B0D10',
+        // --mat-void: the install splash and title bar match the alabaster
+        // shell the app opens onto (rebuild spec §5, PR 4).
+        theme_color: '#F6F2EB',
+        background_color: '#F6F2EB',
         display: 'standalone',
         orientation: 'any',
         icons: [

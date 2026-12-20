@@ -61,7 +61,13 @@ describe('layoutCard', () => {
 
   it('keeps every box inside the card', () => {
     const layout = layoutCard(3 / 2, meta, 1200);
-    const boxes = [layout.photo, ...layout.stats, layout.badge, layout.attribution].filter(
+    const boxes = [
+      layout.photo,
+      ...layout.stats,
+      layout.badge,
+      layout.attribution,
+      layout.colophon,
+    ].filter(
       (b): b is NonNullable<typeof b> => b !== null,
     );
     for (const box of boxes) {
@@ -70,5 +76,24 @@ describe('layoutCard', () => {
       expect(box.x + (box.w ?? 0)).toBeLessThanOrEqual(layout.width);
       expect(box.y + (box.h ?? 0)).toBeLessThanOrEqual(layout.height);
     }
+  });
+
+  it('leads the data row with the finish date when it has one, and only then', () => {
+    const dated = layoutCard(3 / 2, { ...meta, dateLabel: 'Dec 19, 2026' }, 1200);
+    expect(dated.stats.map((stat) => stat.text)).toEqual([
+      'Dec 19, 2026',
+      '18:42',
+      '204 pieces',
+      'classic',
+    ]);
+    const undated = layoutCard(3 / 2, meta, 1200);
+    expect(undated.stats.map((stat) => stat.text)).toEqual(['18:42', '204 pieces', 'classic']);
+  });
+
+  it('sets the Tessera colophon on the title row, right-aligned and clear of the title', () => {
+    const layout = layoutCard(3 / 2, meta, 1200);
+    expect(layout.colophon.text).toBe('Tessera');
+    expect(layout.colophon.x + layout.colophon.w).toBe(layout.width - layout.photo.x);
+    expect(layout.colophon.y + layout.colophon.h).toBe(layout.title.y + layout.title.h);
   });
 });

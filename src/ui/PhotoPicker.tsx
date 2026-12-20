@@ -59,9 +59,9 @@ export function PhotoPicker({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-[var(--mat-void)] text-[var(--ink-primary)]">
       <div
-        className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 pb-5"
+        className="mx-auto flex w-full max-w-[64rem] flex-1 flex-col gap-5 overflow-y-auto px-5 pb-6"
         style={{ paddingTop: 'max(20px, env(safe-area-inset-top))' }}
       >
         <div className="flex items-center gap-3">
@@ -75,25 +75,25 @@ export function PhotoPicker({
             </Button>
           )}
           <div>
-            <div className="font-display text-5 text-[var(--ink-primary)]">
+            <h1 className="m-0 font-display text-5 font-normal text-[var(--ink-primary)]">
               New puzzle
-            </div>
-            <div className="meta mt-1 text-[var(--ink-muted)]">
+            </h1>
+            <div className="meta mt-0.5 text-[var(--ink-muted)]">
               Pick a photo
             </div>
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-deep)] p-1">
           <button
             type="button"
             aria-label="Curated photos"
             aria-pressed={source === 'curated'}
             onClick={() => setSource('curated')}
-            className={`flex-1 rounded-[var(--radius-md)] border px-0 py-2 text-2 ${
+            className={`touch-target flex-1 rounded-[var(--radius-sm)] border px-3 py-2 text-2 transition-colors ${
               source === 'curated'
-                ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
-                : 'border-[var(--edge-hair)] text-[var(--ink-muted)]'
+                ? 'border-[var(--edge-hair)] bg-[var(--mat-raised)] text-[var(--ink-primary)] shadow-[var(--shadow-card)]'
+                : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             }`}
           >
             {source === 'curated' ? '✓ ' : ''}Curated photos
@@ -103,10 +103,10 @@ export function PhotoPicker({
             aria-label="Upload photo"
             aria-pressed={source === 'upload'}
             onClick={() => setSource('upload')}
-            className={`flex-1 rounded-[var(--radius-md)] border px-0 py-2 text-2 ${
+            className={`touch-target flex-1 rounded-[var(--radius-sm)] border px-3 py-2 text-2 transition-colors ${
               source === 'upload'
-                ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
-                : 'border-[var(--edge-hair)] text-[var(--ink-muted)]'
+                ? 'border-[var(--edge-hair)] bg-[var(--mat-raised)] text-[var(--ink-primary)] shadow-[var(--shadow-card)]'
+                : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             }`}
           >
             {source === 'upload' ? '✓ ' : ''}+ Upload Photo
@@ -116,14 +116,17 @@ export function PhotoPicker({
         {busy && (
           <div
             role="status"
-            className="rounded-[var(--radius-sm)] border border-[var(--edge-hair)] p-3 text-2 text-[var(--ink-primary)]"
+            className="rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-4 text-2 text-[var(--ink-primary)] shadow-[var(--shadow-card)]"
           >
             Getting your photo ready…
           </div>
         )}
 
         {error && (
-          <div role="alert" className="rounded-[var(--radius-sm)] border border-[var(--accent)] p-3 text-2 text-[var(--ink-primary)]">
+          <div
+            role="alert"
+            className="rounded-[var(--radius-md)] border border-[var(--danger)] bg-[var(--mat-raised)] p-4 text-2 text-[var(--ink-primary)] shadow-[var(--shadow-card)]"
+          >
             {error}
           </div>
         )}
@@ -131,10 +134,10 @@ export function PhotoPicker({
         {source === 'curated' ? (
           SHELVES.map(({ key, label }) => (
             <div key={key} className="flex flex-col gap-3">
-              <h2 className="eyebrow">
+              <h2 className="eyebrow m-0">
                 {label}
               </h2>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {photosByShelf(key).map((photo) => {
                   return (
                     // v2 spec §4: a tap advances — no separate confirm. `busy`
@@ -145,11 +148,11 @@ export function PhotoPicker({
                       aria-label={`Curated photo: ${photo.name}`}
                       disabled={busy}
                       onClick={() => onPhotoChosen({ kind: 'curated', id: photo.id })}
-                      className="overflow-hidden rounded-[var(--radius-md)] border-2 border-[var(--edge-hair)] text-left active:border-[var(--accent)]"
+                      className="flex flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-2 text-left shadow-[var(--shadow-card)] transition-transform duration-[var(--duration-fast)] hover:border-[var(--edge-hair-light)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     >
                       <div
-                        className="relative flex aspect-[4/3] items-center justify-center text-5"
-                        style={{ background: photo.dominant[0] ?? 'var(--mat-raised)' }}
+                        className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-[var(--radius-sm)] text-5"
+                        style={{ background: photo.dominant[0] ?? 'var(--mat-deep)' }}
                       >
                         <img
                           src={curatedPhotoUrl(photo.id)}
@@ -159,12 +162,12 @@ export function PhotoPicker({
                           className="h-full w-full object-cover"
                         />
                       </div>
-                      <div className="px-3 py-2" style={{ background: 'var(--mat-raised)' }}>
+                      <div className="px-1 pb-1 pt-2">
                         <div className="text-2 text-[var(--ink-primary)]">
                           {photo.name}
                           {/* Colour is never the only signal (CLAUDE.md) — a text marker, not a badge colour. */}
                           {photo.difficulty === 'hard' && (
-                            <span className="ml-1 text-1 text-[var(--ink-muted)]">
+                            <span className="ml-1.5 text-1 text-[var(--ink-muted)]">
                               (hard)
                             </span>
                           )}
@@ -195,11 +198,11 @@ export function PhotoPicker({
               setDragOver(false);
               handleFile(e.dataTransfer.files[0]);
             }}
-            className={`flex flex-col items-center gap-3 rounded-[var(--radius-lg)] border-2 border-dashed p-10 text-center ${
-              dragOver ? 'border-[var(--accent)]' : 'border-[var(--edge-hair)]'
+            className={`flex min-h-[160px] flex-col items-center justify-center gap-3 rounded-[var(--radius-lg)] border-2 border-dashed bg-[var(--mat-raised)] p-10 text-center shadow-[var(--shadow-card)] ${
+              dragOver ? 'border-[var(--accent)] bg-[var(--accent-dim)]' : 'border-[var(--edge-hair-light)]'
             }`}
           >
-            <div className="meta text-[var(--ink-muted)]">
+            <div className="meta text-[var(--ink-secondary)]">
               Tap to pick from your library
               <br />
               or drag a photo here

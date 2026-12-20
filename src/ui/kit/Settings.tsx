@@ -10,7 +10,7 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
   return (
     <section className="flex flex-col gap-2">
       <div className="eyebrow">{title}</div>
-      <div className="flex flex-col divide-y divide-[var(--edge-hair)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)]">
+      <div className="flex flex-col divide-y divide-[var(--edge-hair)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] shadow-[var(--shadow-card)]">
         {children}
       </div>
     </section>
@@ -28,7 +28,7 @@ export interface SettingsRowProps {
 
 export function SettingsRow({ label, sub, trailing, children }: SettingsRowProps): React.ReactElement {
   return (
-    <div className="flex flex-col gap-2 px-4 py-3">
+    <div className="flex min-h-[var(--touch-min)] flex-col justify-center gap-2 px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-2 text-[var(--ink-primary)]">{label}</div>

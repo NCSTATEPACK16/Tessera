@@ -41,10 +41,12 @@ export function heightOf(
   growPeek: boolean,
   pinnedPx: number | null,
   chromePx: number | null,
+  /** Optional minimum peek height (e.g. measured header + lens row + safe-area inset) so peek never clips controls. */
+  minSafePeekPx = 0,
 ): number {
   switch (detent) {
     case 'peek':
-      return growPeek ? Math.max(PEEK_PX, pinnedPx ?? PEEK_PX) : PEEK_PX;
+      return Math.max(PEEK_PX, minSafePeekPx, growPeek ? (pinnedPx ?? PEEK_PX) : 0);
     case 'default': {
       // 35% is the target, but on a short phone the pinned chrome alone can
       // be most of that — measured at 664px tall, it was all of it and the
@@ -67,11 +69,14 @@ export function nearestDetent(
   growPeek: boolean,
   pinnedPx: number | null,
   chromePx: number | null,
+  minSafePeekPx = 0,
 ): SheetDetent {
   let best: SheetDetent = 'peek';
   let bestDistance = Infinity;
   for (const option of DETENTS) {
-    const distance = Math.abs(heightOf(option, viewport, growPeek, pinnedPx, chromePx) - target);
+    const distance = Math.abs(
+      heightOf(option, viewport, growPeek, pinnedPx, chromePx, minSafePeekPx) - target,
+    );
     if (distance < bestDistance) {
       bestDistance = distance;
       best = option;

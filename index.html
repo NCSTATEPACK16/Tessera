@@ -9,8 +9,9 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"
     />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0B0D10" />
+    <!-- Alabaster Lightbox is a light shell around a dark board well: --mat-void. -->
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#F6F2EB" />
     <title>Tessera</title>
     <meta
       name="description"
@@ -22,7 +23,9 @@
          like an installed app rather than a bookmark with Safari chrome. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- `default`, not `black-translucent`: that one forces white status-bar
+         text, which vanishes against the alabaster shell. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Tessera" />
     <link rel="icon" href="/favicon.png" />
     <!-- Fonts are bundled from @fontsource in src/main.tsx, not linked here. -->

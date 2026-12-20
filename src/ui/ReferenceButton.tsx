@@ -60,10 +60,10 @@ export function ReferenceButton({
       onClick={onToggle}
       className={[
         'touch-target relative grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-sm)]',
-        'border bg-[var(--mat-felt)] text-[var(--ink-muted)] transition-colors',
-        open ? 'border-[var(--accent)]' : 'border-[var(--edge-hair)]',
+        'border bg-[var(--mat-felt)] text-[var(--ink-muted)] shadow-[var(--shadow-card)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+        open ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]' : 'border-[var(--edge-hair-light)]',
       ].join(' ')}
-      style={{ width: SIDE, height: SIDE }}
+      style={{ width: 'var(--touch-min)', height: 'var(--touch-min)' }}
     >
       <canvas
         ref={canvasRef}

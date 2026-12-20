@@ -27,6 +27,8 @@ export interface PieceChipProps {
   onMat: boolean;
   onPointerDown: (pieceId: PieceId, event: React.PointerEvent) => void;
   onActivate: (pieceId: PieceId) => void;
+  /** Optional keyboard pull-out (Enter / Space) so pieces are reachable without pointer drag (Review #8). */
+  onKeyboardPullOut?: ((pieceId: PieceId) => void) | undefined;
   /** 1-based selection order, or 0. Rendered as a numeral — never colour alone. */
   badge?: number;
   pinned?: boolean;
@@ -48,6 +50,7 @@ export function PieceChip({
   onMat,
   onPointerDown,
   onActivate,
+  onKeyboardPullOut,
   badge = 0,
   pinned,
   selecting,
@@ -77,12 +80,12 @@ export function PieceChip({
     const h = bitmap.height * scale;
 
     ctx.clearRect(0, 0, element.width, element.height);
-    // One shared soft shadow, drawn once here at mount (ruling R4) — the chip
-    // has no frame, so the shadow is what lifts the silhouette off the felt.
-    // Baked into the pixels rather than a CSS filter, which would be re-run on
-    // every scroll frame for every mounted chip.
-    ctx.shadowColor = 'rgb(0 0 0 / 0.45)';
-    ctx.shadowBlur = 6 * ratio;
+    // One shared soft paper shadow, drawn once here at mount (ruling R4) — the
+    // chip has no frame, so the shadow is what lifts the silhouette off the
+    // alabaster felt. Baked into the pixels rather than a CSS filter, which
+    // would be re-run on every scroll frame for every mounted chip.
+    ctx.shadowColor = 'rgb(31 27 24 / 0.24)';
+    ctx.shadowBlur = 5 * ratio;
     ctx.shadowOffsetY = 2 * ratio;
     ctx.drawImage(bitmap, (size * ratio - w) / 2, (size * ratio - h) / 2, w, h);
   }, [bitmap, size]);
@@ -115,6 +118,13 @@ export function PieceChip({
           onActivate(pieceId);
         }
       }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (!onMat && !selecting && !pinned && onKeyboardPullOut) {
+          event.preventDefault();
+          onKeyboardPullOut(pieceId);
+        }
+      }}
       // `pan-y` (or `pan-x` in the phone strip), never `none`. `none` does not lose a race with native scrolling
       // — it disables it, so no `pointercancel` ever fires and the handler in
       // `useTrayDrag` never runs. Chips are 56px on an 8px gap, which left the
@@ -142,18 +152,22 @@ export function PieceChip({
       // the press scale, pure CSS (`theme.css`), never React state. Selected
       // is a ring; the numeral badge below is what it reads on.
       className={[
-        'relative flex items-center justify-center rounded-[10px]',
-        onMat ? 'opacity-40' : 'chip',
+        'relative flex items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+        onMat ? '' : 'chip',
         badge > 0 ? 'ring-2 ring-[var(--accent)]' : '',
       ].join(' ')}
     >
-      <canvas ref={canvas} style={{ width: size, height: size }} className="pointer-events-none" />
+      <canvas
+        ref={canvas}
+        style={{ width: size, height: size }}
+        className={`pointer-events-none ${onMat ? 'opacity-50' : ''}`}
+      />
 
       {isEdge && (
         // The notch glyph. Never the tint alone (§06).
         <span
           aria-hidden
-          className="pointer-events-none absolute left-[3px] top-[3px] h-[9px] w-[9px] border-l-2 border-t-2 border-[var(--accent)] opacity-80"
+          className="pointer-events-none absolute left-[3px] top-[3px] h-[9px] w-[9px] border-l-2 border-t-2 border-[var(--accent)]"
         />
       )}
       {/* No pinned glyph: a pinned chip leaves every lens and appears only on
@@ -162,12 +176,12 @@ export function PieceChip({
       {badge > 0 && (
         // §06's numbered order badge. The numeral is the signal; the ring is
         // decoration, because colour is never the only signal.
-        <span className="pointer-events-none absolute right-[2px] top-[2px] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[var(--accent)] px-[3px] font-data text-1 text-black">
+        <span className="pointer-events-none absolute right-[2px] top-[2px] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[var(--accent)] px-[3px] font-data text-1 text-[var(--ink-on-accent)]">
           {badge}
         </span>
       )}
       {onMat && (
-        <span className="pointer-events-none absolute bottom-[2px] right-[4px] text-1 text-[var(--ink-muted)]">
+        <span className="pointer-events-none absolute bottom-[2px] right-[4px] rounded-[4px] border border-[var(--edge-hair)] bg-[var(--mat-raised)] px-[4px] text-1 text-[var(--ink-muted)]">
           mat
         </span>
       )}

@@ -34,14 +34,14 @@ export function useObjectUrl(blob: Blob | null): string | null {
 const WEEKDAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 
 const CARD =
-  'flex min-h-[168px] flex-col gap-1 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-4 text-left transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:scale-[0.98]';
+  'flex min-h-[168px] w-full flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--edge-hair)] bg-[var(--mat-raised)] p-4 text-left shadow-[var(--shadow-card)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
 
 function pipShape(cell: DayCell): string {
-  if (cell.status === 'completed') return 'border-[var(--ink-secondary)] bg-[var(--ink-secondary)]';
-  if (cell.status === 'frozen') return 'border-dashed border-[var(--ink-secondary)] text-[var(--ink-secondary)]';
+  if (cell.status === 'completed') return 'border-[var(--accent)] bg-[var(--accent)] text-[var(--ink-on-accent)]';
+  if (cell.status === 'frozen') return 'border-dashed border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--accent)]';
   // Hollow (missed, not yet, to come): `--ink-muted` clears WCAG 1.4.11's
-  // 3:1 on `--mat-raised`; the hairline token was about 1.4:1 and vanished.
-  return 'border-[var(--ink-muted)]';
+  // 3:1 on `--mat-raised`.
+  return 'border-[var(--ink-muted)] bg-[var(--mat-deep)]';
 }
 
 export function WeekPips({
@@ -52,23 +52,24 @@ export function WeekPips({
   today: DateKey;
 }): React.ReactElement {
   return (
-    <div aria-hidden="true" className="mt-auto grid grid-cols-7 gap-[2px] pt-3">
+    <div aria-hidden="true" className="mt-1 flex flex-wrap gap-1.5">
       {pips.map((cell) => {
         const isToday = cell.dateKey === today;
         return (
           <div
             key={cell.dateKey}
-            className={`flex flex-col items-center gap-1 text-1 ${
+            className={`flex min-w-[20px] flex-1 flex-col items-center gap-1 text-1 ${
               isToday ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'
             }`}
           >
             <span
-              className={`grid h-[14px] w-[14px] place-items-center rounded-full border-[1.5px] ${pipShape(cell)} ${
+              className={`grid h-[16px] w-[16px] place-items-center rounded-full border-[1.5px] ${pipShape(cell)} ${
                 // Today is a ring around whatever the day is — played or not.
                 isToday ? 'outline outline-2 outline-offset-1 outline-[var(--accent)]' : ''
               }`}
             >
               {cell.status === 'frozen' && <Icon.Snowflake size={9} />}
+              {cell.status === 'completed' && <Icon.Check size={9} />}
             </span>
             <span>{WEEKDAY_LETTER[weekdayOf(cell.dateKey)]}</span>
           </div>
@@ -91,6 +92,7 @@ export function StreakCard({
   today: DateKey;
   onOpen: () => void;
 }): React.ReactElement {
+  const calmLine = numeral === 0 && line === 'Start one today' ? 'Start your daily record' : line;
   return (
     <button
       type="button"
@@ -98,15 +100,26 @@ export function StreakCard({
       onClick={onOpen}
       className={CARD}
     >
-      <span
-        className="font-display text-6 leading-none text-[var(--ink-primary)]"
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-      >
-        {numeral}
-      </span>
-      <span className="text-2 text-[var(--ink-secondary)]">day streak</span>
-      <span className="meta text-[var(--ink-secondary)]">{line}</span>
+      <span className="eyebrow">Daily record</span>
       <WeekPips pips={pips} today={today} />
+      <div className="mt-auto flex flex-col gap-0.5 pt-2">
+        {numeral > 0 ? (
+          <span className="flex flex-wrap items-baseline gap-1.5">
+            <span
+              className="font-display text-5 leading-none text-[var(--ink-primary)]"
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            >
+              {numeral}
+            </span>
+            <span className="text-2 text-[var(--ink-secondary)]">day streak</span>
+          </span>
+        ) : (
+          <span className="font-display text-4 leading-tight text-[var(--ink-primary)]">
+            {calmLine}
+          </span>
+        )}
+        {numeral > 0 && <span className="meta text-[var(--ink-muted)]">{calmLine}</span>}
+      </div>
     </button>
   );
 }
@@ -114,7 +127,7 @@ export function StreakCard({
 function MosaicTile({ entry }: { entry: CompletionRecord }): React.ReactElement {
   const url = useObjectUrl(entry.thumbnailBlob);
   return (
-    <span className="block aspect-square overflow-hidden rounded-[4px] bg-[var(--mat-deep)]">
+    <span className="block aspect-square overflow-hidden rounded-[6px] border border-[var(--edge-hair)] bg-[var(--mat-deep)]">
       {url && <img src={url} alt="" className="h-full w-full object-cover" />}
     </span>
   );
@@ -139,21 +152,24 @@ export function CollectionCard({
       onClick={onOpen}
       className={CARD}
     >
-      <span aria-hidden="true" className="mb-2 grid w-full max-w-[208px] grid-cols-4 gap-[3px]">
+      <span className="eyebrow">Collection</span>
+      <span aria-hidden="true" className="my-1 grid w-full max-w-[208px] grid-cols-4 gap-1">
         {recent.map((entry) => (
           <MosaicTile key={entry.puzzleId} entry={entry} />
         ))}
         {slots.map((i) => (
           <span
             key={i}
-            className="block aspect-square rounded-[4px] border border-dashed border-[var(--edge-hair-light)]"
+            className="block aspect-square rounded-[6px] border border-dashed border-[var(--edge-hair-light)] bg-[var(--mat-deep)]"
           />
         ))}
       </span>
       {finished === 0 ? (
-        <span className="text-2 text-[var(--ink-secondary)]">Finished puzzles hang here.</span>
+        <span className="mt-auto text-2 text-[var(--ink-secondary)]">
+          Finished puzzles hang here.
+        </span>
       ) : (
-        <>
+        <div className="mt-auto flex flex-col gap-0.5">
           <span className="text-2 text-[var(--ink-secondary)]">
             <span
               className="font-display text-5 text-[var(--ink-primary)]"
@@ -163,10 +179,10 @@ export function CollectionCard({
             </span>{' '}
             finished
           </span>
-          <span className="meta text-[var(--ink-secondary)]">
+          <span className="meta text-[var(--ink-muted)]">
             {piecesPlaced.toLocaleString()} pieces placed
           </span>
-        </>
+        </div>
       )}
     </button>
   );

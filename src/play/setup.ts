@@ -117,7 +117,7 @@ export interface PuzzleConfig {
 }
 
 export const DEFAULT_PUZZLE_CONFIG: PuzzleConfig = {
-  targetCount: 150,
+  targetCount: 50,
   mode: 'classic',
   rotation: false,
   difficulty: 'standard',
@@ -129,6 +129,14 @@ export const DEFAULT_PUZZLE_CONFIG: PuzzleConfig = {
     referencePanelOpen: true,
   },
 };
+
+/**
+ * Welcoming starting piece count for Setup: 50 on phone, 100 on wide/iPad
+ * screens so the jump from the 12-piece first run feels inviting.
+ */
+export function defaultPieceCount(wide: boolean): PieceCount {
+  return wide ? 100 : 50;
+}
 
 /**
  * Comfort mode floors snap tolerance at Generous — the widest band, never the
