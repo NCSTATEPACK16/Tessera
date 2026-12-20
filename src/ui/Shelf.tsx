@@ -61,8 +61,8 @@ export function Shelf({
       // kept, below the felt rather than another row on it.
       className={[
         'mx-[12px] flex shrink-0 items-center gap-[8px] overflow-x-auto px-[12px] py-[6px]',
-        'rounded-[var(--radius-md)] bg-[var(--mat-deep)] shadow-[inset_0_2px_6px_rgb(0_0_0/0.45)]',
-        ids.length === 0 ? 'border border-dashed border-[var(--edge-hair)]' : '',
+        'rounded-[var(--radius-md)] border bg-[var(--mat-deep)] shadow-[inset_0_1px_3px_rgb(31_27_24/0.08)]',
+        ids.length === 0 ? 'border-dashed border-[var(--edge-hair-light)]' : 'border-[var(--edge-hair)]',
       ].join(' ')}
     >
       <span className="flex shrink-0 items-center gap-[4px] text-1 text-[var(--ink-secondary)]">

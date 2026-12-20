@@ -230,12 +230,12 @@ export function CropCanvas({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       aria-label="Crop: drag to reposition, pinch to zoom"
-      className="relative mx-auto w-full shrink-0 touch-none overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair)]"
+      className="relative mx-auto w-full shrink-0 touch-none overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge-hair-light)] shadow-[var(--shadow-card)]"
       style={{
         aspectRatio: frameAspect,
         maxHeight: '48vh',
         maxWidth: `calc(48vh * ${frameAspect})`,
-        background: 'var(--mat-void)',
+        background: 'var(--board-void)',
       }}
     >
       <canvas
@@ -260,7 +260,7 @@ export function CropCanvas({
               y1="0"
               x2={`${((i + 1) / grid.cols) * 100}%`}
               y2="100%"
-              stroke="rgba(255,255,255,0.35)"
+              stroke="rgb(255 246 229 / 0.5)"
               strokeWidth={1}
             />
           ))}
@@ -271,7 +271,7 @@ export function CropCanvas({
               y1={`${((i + 1) / grid.rows) * 100}%`}
               x2="100%"
               y2={`${((i + 1) / grid.rows) * 100}%`}
-              stroke="rgba(255,255,255,0.35)"
+              stroke="rgb(255 246 229 / 0.5)"
               strokeWidth={1}
             />
           ))}

@@ -342,9 +342,19 @@ export class Renderer {
     opacity: number,
     slots: readonly GhostSlot[] | null = null,
   ): void {
+    const changed =
+      this.ghostBitmap !== bitmap ||
+      this.ghostOpacity !== opacity ||
+      (opacity > 0 && this.ghostSlots !== slots);
     this.ghostBitmap = bitmap;
     this.ghostOpacity = opacity;
     this.ghostSlots = slots;
+    if (changed) this.scheduler.invalidate('static');
+  }
+
+  /** Explicitly mark a render layer dirty (e.g., mid-session underlay updates). */
+  invalidate(layer: LayerName): void {
+    this.scheduler.invalidate(layer);
   }
 
   /** Step 5b's edge-highlight assist: stroke every piece's cut silhouette. */
@@ -352,15 +362,19 @@ export class Renderer {
     this.edgeHighlightEnabled = enabled;
   }
 
+  /** Set the light intensity multiplier directly and repaint if changed. */
+  setLightScale(scale: number): void {
+    if (scale === this.lightScale) return;
+    this.lightScale = scale;
+    this.scheduler.invalidateAll();
+  }
+
   /**
    * Comfort mode or reduced motion: every light job drawn at `lightGain(true)`.
    * Dimmed, never off — the light is the progress signal (§07).
    */
   setGentleLight(gentle: boolean): void {
-    const next = lightGain(gentle);
-    if (next === this.lightScale) return;
-    this.lightScale = next;
-    this.scheduler.invalidateAll();
+    this.setLightScale(lightGain(gentle));
   }
 
   private lightScale = 1;

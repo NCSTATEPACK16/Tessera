@@ -27,6 +27,13 @@ export interface ShellProps {
     onClose: () => void;
     traySide: TraySide;
     onTraySide: (side: TraySide) => void;
+    /** Global Comfort mode props, forwarded to SettingsSheet. */
+    comfortMode?: boolean;
+    onComfortMode?: (enabled: boolean) => void;
+    soundEnabled?: boolean;
+    onSoundChange?: (enabled: boolean) => void;
+    /** False on a phone, where the tray is a sheet and has no side. */
+    showTraySide?: boolean;
   };
   children: ReactNode;
 }
@@ -41,7 +48,10 @@ export function Shell({
 }: ShellProps): React.ReactElement {
   return (
     <AccentContext.Provider value={accent}>
-    <div className="flex h-full w-full flex-col bg-[var(--mat-void)]" {...accentScope(accent)}>
+    <div
+      className="flex h-full w-full flex-col bg-[var(--mat-void)] text-[var(--ink-primary)]"
+      {...accentScope(accent)}
+    >
       {/* At `md` the bar floats over the bottom of this scroller, so the last
           row clears it: the pill's 49pt plus its 16pt inset and a gutter. */}
       <main
@@ -56,6 +66,11 @@ export function Shell({
         onClose={settings.onClose}
         traySide={settings.traySide}
         onTraySide={settings.onTraySide}
+        {...(settings.comfortMode !== undefined ? { comfortMode: settings.comfortMode } : {})}
+        {...(settings.onComfortMode !== undefined ? { onComfortMode: settings.onComfortMode } : {})}
+        {...(settings.soundEnabled !== undefined ? { soundEnabled: settings.soundEnabled } : {})}
+        {...(settings.onSoundChange !== undefined ? { onSoundChange: settings.onSoundChange } : {})}
+        {...(settings.showTraySide !== undefined ? { showTraySide: settings.showTraySide } : {})}
       />
     </div>
     </AccentContext.Provider>

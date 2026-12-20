@@ -35,7 +35,7 @@ export function PlayScreen({
 }: PlayScreenProps): React.ReactElement {
   return (
     <div className={`flex h-full w-full bg-[var(--mat-void)] ${reversed ? 'flex-row-reverse' : ''}`}>
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1 bg-[var(--board-void)]">
         {board}
         {header}
         {hint}

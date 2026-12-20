@@ -22,6 +22,8 @@ export interface FirstRunInput {
   total: number;
   msSinceLastPlacement: number;
   skipped: boolean;
+  /** True once the player interacts with the revealed tray (Review #3). */
+  trayInteracted?: boolean;
 }
 
 export interface FirstRunState {
@@ -45,6 +47,10 @@ export function firstRunTick(
 
   const revealing = !state.trayRevealed && input.placed >= TRAY_REVEAL_AT;
   const trayRevealed = state.trayRevealed || revealing;
+  // Review #3: hold the tray-reveal prompt until the player interacts with the
+  // tray or places piece #5, fixing the 1-second vanish bug.
+  const holdingTrayReveal =
+    trayRevealed && !input.trayInteracted && input.placed < TRAY_REVEAL_AT + 1;
 
   const rescuing =
     !state.hintFired &&
@@ -54,7 +60,7 @@ export function firstRunTick(
   const next: FirstRunState = { trayRevealed, hintFired: state.hintFired || rescuing };
 
   if (rescuing) return { state: next, beat: 'hint-rescue', fireHint: true };
-  if (revealing) return { state: next, beat: 'tray-reveal', fireHint: false };
+  if (revealing || holdingTrayReveal) return { state: next, beat: 'tray-reveal', fireHint: false };
   if (input.placed === 0) return { state: next, beat: 'cold-open', fireHint: false };
   return { state: next, beat: 'playing', fireHint: false };
 }

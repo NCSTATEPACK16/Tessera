@@ -207,6 +207,7 @@ export class PlaySession {
   private cleanRun_ = true;
   private difficulty: SnapDifficulty;
   private comfort: boolean;
+  private reducedMotion: boolean;
   private readonly startedAtMs: number;
 
   constructor(private readonly options: PlaySessionOptions) {
@@ -215,6 +216,7 @@ export class PlaySession {
     this.cleanRun_ = options.restoreCleanRun ?? true;
     this.difficulty = options.difficulty ?? 'standard';
     this.comfort = options.comfort ?? false;
+    this.reducedMotion = options.reducedMotion ?? false;
 
     const boardInput = options.pieces.map((piece) => ({
       id: piece.id,
@@ -302,6 +304,11 @@ export class PlaySession {
   /** Step 5c's pause sheet toggles this live, same as tolerance and the other assists. */
   setComfort(comfort: boolean): void {
     this.comfort = comfort;
+  }
+
+  /** Updates live reduced-motion settle behaviour when the OS preference changes. */
+  setReducedMotion(reducedMotion: boolean): void {
+    this.reducedMotion = reducedMotion;
   }
 
   get summary(): PlaySummary {
@@ -795,7 +802,7 @@ export class PlaySession {
         from,
         to,
         velocity: { x: velocity.x, y: velocity.y, rot: 0 },
-        ...(this.options.reducedMotion ? { reducedMotion: true } : {}),
+        ...(this.reducedMotion ? { reducedMotion: true } : {}),
       }),
     });
   }

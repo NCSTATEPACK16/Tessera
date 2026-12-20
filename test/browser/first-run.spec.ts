@@ -353,7 +353,7 @@ test.describe('@phone at 402pt', () => {
     };
 
     await inView('at open');
-    await page.getByRole('button', { name: 'Fit' }).click();
+    await page.getByRole('button', { name: 'Fit board', exact: true }).click();
     await page.waitForTimeout(400);
     await inView('after Fit');
   });

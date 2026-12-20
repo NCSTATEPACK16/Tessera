@@ -9,7 +9,7 @@
  * changes the summary — never a per-frame update.
  */
 
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { topBarModel, type TopBarInput } from '@/play/top-bar';
 import { Icon } from './kit';
 
@@ -18,6 +18,8 @@ export interface TopBarProps extends TopBarInput {
   title: string;
   /** Measured by `App` so the board can be framed below the bar. */
   rootRef?: Ref<HTMLElement>;
+  /** Optional inline action (e.g., FirstRun's Skip pill) laid out beside the icon buttons with zero collision. */
+  leadingAction?: ReactNode;
   onFit: () => void;
   /** Multiply the zoom about the visible centre. */
   onZoom: (factor: number) => void;
@@ -25,7 +27,7 @@ export interface TopBarProps extends TopBarInput {
 }
 
 const ICON_BUTTON =
-  'pointer-events-auto touch-target flex items-center justify-center rounded-full text-[var(--ink-primary)] transition-colors duration-[var(--duration-fast)] hover:bg-[color-mix(in_srgb,var(--mat-raised)_82%,transparent)]';
+  'pointer-events-auto touch-target flex min-h-[var(--touch-min)] min-w-[var(--touch-min)] items-center justify-center rounded-[var(--radius-pill)] text-[var(--ink-primary)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--mat-deep)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
 
 /** One press of a zoom button. Four presses from 1× is roughly the 4× ceiling. */
 export const ZOOM_STEP = 1.4;
@@ -33,6 +35,7 @@ export const ZOOM_STEP = 1.4;
 export function TopBar({
   title,
   rootRef,
+  leadingAction,
   onFit,
   onZoom,
   onPause,
@@ -44,17 +47,18 @@ export function TopBar({
   return (
     <header
       ref={rootRef}
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-4 pb-1"
-      style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}
+      className="pointer-events-auto absolute inset-x-0 top-0 z-10 flex flex-col gap-2 border-b border-[var(--edge-hair)] bg-[var(--mat-raised)] px-4 pb-2 text-[var(--ink-primary)] shadow-[var(--shadow-card)]"
+      style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="flex min-w-[4rem] flex-1 flex-col">
           <h1 className="m-0 truncate font-display text-4 font-normal leading-tight text-[var(--ink-primary)]">
             {title}
           </h1>
-          <span className="font-data text-1 tabular-nums text-[var(--ink-secondary)]">{count}</span>
+          <span className="font-data text-1 tabular-nums text-[var(--ink-muted)]">{count}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {leadingAction}
           <button
             type="button"
             aria-label="Zoom out"
@@ -71,7 +75,7 @@ export function TopBar({
           >
             <Icon.ZoomIn />
           </button>
-          <button type="button" aria-label="Fit" onClick={onFit} className={ICON_BUTTON}>
+          <button type="button" aria-label="Fit board" onClick={onFit} className={ICON_BUTTON}>
             <Icon.Fit />
           </button>
           <button type="button" aria-label="Pause" onClick={onPause} className={ICON_BUTTON}>
@@ -85,7 +89,7 @@ export function TopBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--edge-hair)]"
+        className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--mat-deep)]"
       >
         <div
           className="h-full rounded-full bg-[var(--accent)]"
