@@ -23,7 +23,7 @@ const CARD_WIDTH = 1200;
 // read CSS custom properties. Keep these in step with the tokens.
 const CARD_SURFACE = '#FFFFFF'; // --mat-raised: the archival white card
 const BOARD_VOID = '#221E1B'; // --board-void: the smoked-oak well
-const BOARD_EDGE = '#6E6257'; // --board-edge
+const BOARD_EDGE = '#786B5F'; // --board-edge
 const LIGHT_TINT = '#FFF6E5'; // --light-tint
 const INK_PRIMARY = '#1F1B18'; // --ink-primary
 const INK_MUTED = '#635A51'; // --ink-muted

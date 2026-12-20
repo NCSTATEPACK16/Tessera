@@ -25,7 +25,7 @@
   /* Dark smoked-oak play board well & warm daylight bloom tint. */
   --color-board-void: #221E1B;
   --color-board-felt: #2A2420;
-  --color-board-edge: #6E6257;
+  --color-board-edge: #786B5F;
   --color-light-tint: #FFF6E5;
 
   --color-ink-primary: #1F1B18;
@@ -96,7 +96,7 @@
 
   --board-void: #221E1B;
   --board-felt: #2A2420;
-  --board-edge: #6E6257;
+  --board-edge: #786B5F;
   --light-tint: #FFF6E5;
 
   --ink-primary: #1F1B18;

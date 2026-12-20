@@ -780,7 +780,7 @@ export class Renderer {
     const px = 1 / this.camera.zoom;
     ctx.save();
     // Crisp 1.5px screen-equivalent border from the finish's edge token
-    // (e.g. `#6E6257` against dark smoked oak `#221E1B`).
+    // (e.g. `#786B5F` against dark smoked oak `#221E1B`).
     ctx.lineWidth = 1.5 * px;
     ctx.strokeStyle = palette.hair;
     ctx.strokeRect(0, 0, boardW, boardH);
